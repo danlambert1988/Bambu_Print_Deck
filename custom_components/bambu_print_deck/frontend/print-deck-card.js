@@ -267,6 +267,14 @@
         .rf.busy { color: var(--bf-accent); animation: bf-spin 1s linear infinite; cursor: default; }
         .rf.off { opacity: .25; cursor: not-allowed; }
         @keyframes bf-spin { to { transform: rotate(360deg); } }
+        .pc.tap { cursor: pointer; } .pc.own { color: #b39ddb !important; }
+        .sl .note { font-size: 10.5px; margin-top: 3px; color: #90a4ae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sl .note.res { color: var(--bf-accent); }
+        .fix { margin: 2px 0 8px 29px; padding: 8px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); font-size: 11.5px; }
+        .fix .row { gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+        .fix input { width: 64px; background: rgba(0,0,0,.3); color: inherit; border: 1px solid rgba(255,255,255,.15); border-radius: 7px; padding: 3px 6px; font: inherit; }
+        .fix button { background: rgba(77,182,172,.15); color: var(--bf-accent); border: 1px solid rgba(77,182,172,.4); border-radius: 7px; padding: 3px 8px; font: inherit; cursor: pointer; }
+        .fix button.q { background: transparent; color: #90a4ae; border-color: rgba(255,255,255,.12); }
         .spin { animation: bf-spin var(--sp, 1s) linear infinite; transform-box: fill-box; transform-origin: center; }
         .pulse { animation: bf-pulse 1.2s ease-in-out infinite; }
         .moving .head { animation: bf-move 3.2s ease-in-out infinite; }
@@ -422,16 +430,44 @@
     rfHtml(t, use) {
       if (t.ext) return "<span></span>";
       const printing = ["running", "pause", "prepare", "init", "slicing"].includes(this.val(this.e("print_status"), ""));
-      const busy = (this._rf || {})[t.id] > Date.now();
+      const busy = ((this._rf || {})[t.id] || {}).until > Date.now();
       if (use && printing) return `<span class="rf off" title="Can't re-read the spool that's printing">${RF_ICON}</span>`;
       return `<button class="rf ${busy ? "busy" : ""}" data-act="rfid" data-id="${t.id}" title="${busy ? "Reading the tag…" : "Re-read the RFID tag"}">${RF_ICON}</button>`;
     }
+    // Print Deck's own record of the spool in this tray (by RFID), if it has one.
+    deckSpool(a) {
+      const S = this.st(findSummary(this._hass, {}));
+      const id = a && a.tray_uuid && /[^0]/.test(a.tray_uuid) ? a.tray_uuid : null;
+      return id && S ? (S.attributes.spools || []).find((x) => x.id === id) : null;
+    }
     act(a, d) {
-      if (a !== "rfid" || (this._rf || {})[d.id] > Date.now()) return;
-      this._rf = { ...(this._rf || {}), [d.id]: Date.now() + 20000 };
-      this.call("bambu_lab", "read_rfid", { entity_id: d.id }).catch((e) => { console.error(e); this._rf[d.id] = 0; this.rerender(); });
+      this.ui = this.ui || {};
+      if (a === "fix") { this.ui.fix = this.ui.fix === d.id ? "" : d.id; this.rerender(); return; }
+      if (a === "fixset") {
+        const g = d.g !== undefined ? +d.g : +((this.shadowRoot.getElementById("fixg") || {}).value || NaN);
+        if (!(g >= 0)) return;
+        this.call("bambu_print_deck", "adjust_spool", { spool_id: d.id, remain_g: g }).catch((e) => console.error(e));
+        this.ui.fix = ""; this.rerender(); return;
+      }
+      if (a !== "rfid" || ((this._rf || {})[d.id] || {}).until > Date.now()) return;
+      const before = num((this.st(d.id) || { attributes: {} }).attributes.remain, -1);
+      this._rf = { ...(this._rf || {}), [d.id]: { until: Date.now() + 20000 } };
+      this._rfres = { ...(this._rfres || {}) }; delete this._rfres[d.id];
+      const done = (text) => { this._rf[d.id] = {}; this._rfres[d.id] = { text, until: Date.now() + 30000 }; this.rerender();
+        setTimeout(() => this.rerender(), 30500); };
+      this.call("bambu_lab", "read_rfid", { entity_id: d.id }).then(() => setTimeout(() => {
+        const s = this.st(d.id), now = s ? num(s.attributes.remain, -1) : -1;
+        done(now < 0 ? "Re-read: no reading from the AMS" : now === before ? `Re-read: printer still says ${now}%` : `Re-read: now ${now}% (was ${before < 0 ? "?" : before + "%"})`);
+      }, 20000)).catch((e) => { console.error(e); done("Re-read failed: the printer didn't accept it"); });
       this.rerender();
-      setTimeout(() => this.rerender(), 20500);
+    }
+    fixHtml(ds) {
+      const w = Math.round(ds.weight_g || 1000);
+      return `<div class="fix"><b>What's left on this spool?</b>
+        <div class="row"><button data-act="fixset" data-id="${esc(ds.id)}" data-g="${w}">New · ${w} g</button>
+          <input id="fixg" type="number" min="0" max="${w}" step="10" placeholder="grams"><button data-act="fixset" data-id="${esc(ds.id)}">Set</button>
+          <button class="q" data-act="fix" data-id="${esc(ds.id)}">Cancel</button></div>
+        <div class="muted" style="margin-top:6px">Weigh it and take off the empty spool if you want it exact. Print Deck counts down from here.</div></div>`;
     }
     slotHtml(t) {
       const s = this.st(t.id);
@@ -440,17 +476,24 @@
         return `<div class="slot" data-e="${t.id}"><div class="dot none"></div><div class="sl"><div class="t muted">Empty · slot ${t.slot || "ext"}</div></div><div class="pc"></div>${this.rfHtml(t, false)}</div>`;
       }
       const col = hex6(a.color);
-      const rem = num(a.remain, -1);
+      const ds = this.deckSpool(a);
+      const own = !!(ds && ds.own);
+      const rem = own ? num(ds.remain_pct, -1) : num(a.remain, -1);
       const use = !!a.active;
       const cname = colourName(a);
       const unknown = !a.name || a.name === "?";
       const mat = unknown ? "Unknown spool (no RFID)" : a.name.replace("Bambu ", "");
       const rc = rem < 0 ? "#607d8b" : rem < 15 ? "var(--bf-red)" : rem < 30 ? "var(--bf-amber)" : "var(--bf-accent)";
+      const res = (this._rfres || {})[t.id];
+      const note = res && res.until > Date.now() ? `<div class="note res">${esc(res.text)}</div>`
+        : own ? `<div class="note">${ds.own_assumed ? "Print Deck count · from full" : "Print Deck count · your figure"}</div>` : "";
       return `<div class="slot ${use ? "use" : ""}" data-e="${t.id}" title="${esc(mat + (cname ? " · " + cname : ""))}">
         <div class="dot" style="background:${col}"></div>
         <div class="sl"><div class="t">${esc(mat)}${cname ? " · " + esc(cname) : ""}${use ? "<em>IN USE</em>" : ""}</div>
-          <div class="bar"><i style="width:${rem >= 0 ? rem : 0}%;background:${rc}"></i></div></div>
-        <div class="pc" style="color:${rc}">${rem >= 0 ? rem + "%" : "?"}</div>${this.rfHtml(t, use)}</div>`;
+          <div class="bar"><i style="width:${rem >= 0 ? rem : 0}%;background:${own ? "#b39ddb" : rc}"></i></div>${note}</div>
+        <div class="pc ${ds ? "tap" : ""} ${own ? "own" : ""}" style="color:${rc}" ${ds ? `data-act="fix" data-id="${esc(ds.id)}"` : ""}
+          title="${own ? `Counted by Print Deck: ${Math.round(ds.remain_g)} g left (the printer says ${a.remain}%). Tap to correct.` : ds ? "Tap to set what's left" : ""}">${rem >= 0 ? (own ? "≈" : "") + rem + "%" : "?"}</div>${this.rfHtml(t, use)}</div>
+        ${ds && (this.ui || {}).fix === ds.id ? this.fixHtml(ds) : ""}`;
     }
     getCardSize() { return 9; }
     static getStubConfig() { return { printer: "", name: "" }; }

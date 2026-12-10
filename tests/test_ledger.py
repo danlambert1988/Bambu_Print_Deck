@@ -154,3 +154,39 @@ def test_hours_from_printer_and_maintenance_baseline():
     assert not any(t["due"] for t in led.maintenance("p1s"))  # first sight: counting starts now
     led.set_hours("p1s", 361.0)
     assert {t["key"]: t for t in led.maintenance("p1s")}["plate"]["due"]
+
+
+def test_stuck_percent_is_counted_by_print_deck():
+    """The printer says 4% and never moves while a print uses 60 g: Print Deck takes over, assuming it was full."""
+    led = Ledger(COLOURS)
+    led.observe_tray("p2s", "AMS1 T1", tray(4), T0, False)
+    led.job_start("p2s", "kit", T0)
+    led.observe_tray("p2s", "AMS1 T1", tray(4), T0, True)
+    led.job_end("p2s", "finish", T0, exact_g=60.0, feeding=tray(4))
+    sp = led.data["spools"]["A" * 32]
+    assert sp["own"] and sp["own_assumed"] and sp["remain_g"] == 940.0 and sp["remain_pct"] == 94
+    # still stuck: the printer's 4% does not overwrite our count, the next print counts down
+    led.observe_tray("p2s", "AMS1 T1", tray(4), T0, False)
+    assert sp["remain_pct"] == 94
+    led.job_start("p2s", "kit 2", T0)
+    led.job_end("p2s", "finish", T0, exact_g=40.0, feeding=tray(4))
+    assert sp["remain_g"] == 900.0 and sp["remain_pct"] == 90
+    # the printer starts reporting something real: hand back to the printer
+    led.observe_tray("p2s", "AMS1 T1", tray(88), T0, False)
+    assert not sp.get("own") and sp["remain_pct"] == 88
+
+
+def test_small_print_does_not_trigger_and_user_can_set_grams():
+    led = Ledger(COLOURS)
+    led.observe_tray("p2s", "AMS1 T1", tray(4), T0, False)
+    led.job_start("p2s", "clip", T0)
+    led.job_end("p2s", "finish", T0, exact_g=5.0, feeding=tray(4))
+    sp = led.data["spools"]["A" * 32]
+    assert not sp.get("own")
+    led.adjust_spool("A" * 32, remain_g=1000)
+    assert sp["own"] and not sp["own_assumed"] and sp["remain_pct"] == 100
+    led.observe_tray("p2s", "AMS1 T1", tray(4), T0, False)          # printer still says 4%: your figure stands
+    assert sp["remain_pct"] == 100
+    led.job_start("p2s", "clip", T0)
+    led.job_end("p2s", "finish", T0, exact_g=5.0, feeding=tray(4))
+    assert sp["remain_g"] == 995.0

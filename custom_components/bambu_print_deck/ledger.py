@@ -24,6 +24,7 @@ from typing import Any, Iterable, Optional
 
 FULL_PCT = 95            # a spool first seen at or above this was a new roll
 MAX_STEP_PCT = 30        # a drop bigger than this in one reading is a spool swap or a reset, not usage
+MIN_STUCK_G = 10.0       # a print must use at least this much (and 1.5% of the roll) before a stuck % counts as stuck
 EMPTY_UUID = "0" * 32
 KEEP_JOBS = 500
 KEEP_DAYS = 800
@@ -145,6 +146,18 @@ class Ledger:
             if tray["uuid"] and tray["remain"] >= FULL_PCT:
                 sp["opened_from_stock"] = self._open_roll(info["key"], when)
         booked = 0.0
+        if sp.get("own"):
+            # Print Deck is counting this spool itself because the printer's % was stuck. Hand it back as soon
+            # as the printer reports something different (a re-read, a fixed AMS, a genuinely moving number).
+            if tray["remain"] >= 0 and tray["remain"] != sp.get("stuck_pct"):
+                sp.pop("own", None)
+                sp.pop("remain_g", None)
+                sp.pop("stuck_pct", None)
+            else:
+                sp.update(weight_g=tray["weight_g"], last_seen=when.isoformat(), location="%s %s" % (printer, slot), loaded=True)
+                if tray["active"]:
+                    sp["last_active"] = when.isoformat()
+                return 0.0
         prev = sp.get("remain_pct", -1)
         now_pct = tray["remain"]
         if printing and prev >= 0 and now_pct >= 0 and 0 < prev - now_pct <= MAX_STEP_PCT:
@@ -211,6 +224,7 @@ class Ledger:
                     if sid and sid in self.data["spools"]:
                         sp = self.data["spools"][sid]
                         sp["used_g"] = round(sp.get("used_g", 0.0) + exact, 2)
+                        self._count_own(sp, exact, tray["remain"])
             job["exact"] = True
         job.update(end=when.isoformat(), status=status, grams=round(sum(job["by_colour"].values()), 2))
         try:
@@ -359,6 +373,17 @@ class Ledger:
         self._event("added" if count >= 0 else "removed", key, abs(int(count)), when)
         return st
 
+    def _count_own(self, sp: dict, grams: float, printer_pct: int) -> None:
+        """A print used `grams` from this spool and the printer's % never moved: the printer isn't tracking it.
+        From now on Print Deck counts it down itself, assuming it was full when first seen (tap to correct)."""
+        w = float(sp.get("weight_g") or DEFAULT_ROLL_G)
+        if not sp.get("own"):
+            if grams < max(MIN_STUCK_G, 0.015 * w) or printer_pct < 0:
+                return
+            sp.update(own=True, stuck_pct=printer_pct, remain_g=w - float(sp.get("used_g", 0.0)) + grams, own_assumed=True)
+        sp["remain_g"] = round(max(0.0, float(sp["remain_g"]) - grams), 1)
+        sp["remain_pct"] = max(0, min(100, round(100.0 * sp["remain_g"] / w)))
+
     def adjust_spool(self, spool_id: str, remain_g: Optional[float] = None, finished: bool = False) -> Optional[dict]:
         sp = self.data["spools"].get(spool_id)
         if sp is None:
@@ -366,8 +391,14 @@ class Ledger:
         if finished:
             sp["remain_pct"] = 0
             sp["finished"] = True
+            sp.pop("own", None)
         elif remain_g is not None:
-            sp["remain_pct"] = max(0, min(100, round(100.0 * float(remain_g) / (sp.get("weight_g") or DEFAULT_ROLL_G))))
+            w = float(sp.get("weight_g") or DEFAULT_ROLL_G)
+            # Your figure stands until the printer reports a different % for this spool.
+            if not sp.get("own"):
+                sp["stuck_pct"] = sp.get("remain_pct", -1)
+            sp.update(own=True, own_assumed=False, remain_g=round(max(0.0, float(remain_g)), 1))
+            sp["remain_pct"] = max(0, min(100, round(100.0 * sp["remain_g"] / w)))
         return sp
 
     def _event(self, kind: str, key: str, n: int, when: dt.datetime) -> None:
