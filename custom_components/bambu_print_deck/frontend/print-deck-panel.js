@@ -43,6 +43,11 @@ const CSS = `
   @media (max-width: 500px) { .grid { grid-template-columns: 1fr; } main { padding: 8px; } }
   .stack { display: flex; flex-direction: column; gap: 12px; }
   .full { grid-column: 1 / -1; }
+  .masonry { columns: 470px; column-gap: 16px; }
+  .masonry > div { break-inside: avoid; margin-bottom: 16px; display: block; }
+  .masonry > div > * + * { margin-top: 10px; }
+  .masonry ha-card, .masonry > div > * { display: block; }
+  @media (max-width: 500px) { .masonry { columns: 1; } }
   .sect { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--bf-muted); margin: 22px 4px 10px; }
   ha-card.c { padding: 14px 16px; }
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -205,16 +210,15 @@ class PrintDeckPanel extends HTMLElement {
       <div class="stat"><div class="l">Printing</div><div class="v">${printing.length} / ${ps.length}</div><div class="s">${offline ? offline + " offline" : "all online"}</div></div>
       <div class="stat" ${next ? `data-e="sensor.${next.p.prefix}_remaining_time"` : ""}><div class="l">Next to finish</div><div class="v">${next ? fmtH(next.h) : "–"}</div><div class="s">${next ? esc(next.p.name) : "nothing printing"}</div></div>
       <div class="stat" data-e="sensor.print_deck_used_today"><div class="l">Used today</div><div class="v">${Math.round(today)} g</div><div class="s">all printers</div></div>
-      <div class="stat" ${sum ? `data-e="${sum.entity_id}"` : ""}><div class="l">Filament in stock</div><div class="v">${sum ? (parseFloat(sum.state) / 1000).toFixed(1) + " kg" : "–"}</div><div class="s">${sum ? (A.full_rolls || 0) + " unopened · " + (A.part_rolls || 0) + " part rolls" : ""}</div></div>
+      <div class="stat" ${sum ? `data-e="${sum.entity_id}"` : ""}><div class="l">Filament in stock</div><div class="v">${sum ? (parseFloat(sum.state) / 1000).toFixed(1) + " kg" : "–"}</div><div class="s">${sum ? ((A.full_rolls || 0) + (A.full_spools || 0)) + " full · " + (A.part_rolls || 0) + " part rolls" : ""}</div></div>
       <div class="stat" data-e="sensor.print_deck_cost_month"><div class="l">Cost, last 30 days</div><div class="v">${this.money(((A.costs || {}).month || {}).total)}</div><div class="s">filament + electricity</div></div>
       <div class="stat" data-tab-go="filament"><div class="l">Running low</div><div class="v" style="color:${low ? "var(--bf-red)" : "inherit"}">${low}</div><div class="s">${low ? "colours to reorder" : "nothing to reorder"}</div></div>`;
   }
   live(root) {
-    root.innerHTML = `<div class="stats" id="deckstats">${this.deckStats()}</div><div class="grid" id="g"></div>`;
+    root.innerHTML = `<div class="stats" id="deckstats">${this.deckStats()}</div><div class="masonry" id="g"></div>`;
     const g = root.querySelector("#g");
     this.deck.printers.forEach((p) => {
       const col = document.createElement("div");
-      col.className = "stack";
       col.appendChild(this.card({ type: "custom:print-deck-printer", printer: p.prefix, name: p.name }));
       const cam = this.ents(p, "camera")[0];
       if (cam) {
@@ -294,7 +298,7 @@ class PrintDeckPanel extends HTMLElement {
     const pill = status === "running" ? "on" : paused ? "warn" : ["failed", "offline"].includes(status) ? "bad" : "";
     const name = (e) => esc(e.name || titleCase(e.key || e.id.split(".")[1].replace(p.prefix + "_", "")));
     return `<ha-card class="c">
-      <div class="row between"><div class="title">${esc(p.name)}</div><span class="pill ${pill}" data-e="sensor.${p.prefix}_print_status" style="cursor:pointer">${esc(titleCase(status))}</span></div>
+      <div class="row between"><div class="title">${esc(p.name)}</div><span class="pill ${pill}" data-e="sensor.${p.prefix}_print_status" style="cursor:pointer">${esc((window.__printDeckStatus || titleCase)(status))}</span></div>
       <div class="ctl">
         ${pause || resume || stop ? `<div class="grp"><div class="lab">Print</div><div class="row">
           ${paused ? (resume ? `<button class="btn on" data-act="press" data-id="${resume.id}"><ha-icon icon="mdi:play"></ha-icon>Resume</button>` : "")
@@ -337,7 +341,9 @@ class PrintDeckPanel extends HTMLElement {
     root.appendChild(top);
     const g = document.createElement("div");
     g.className = "stack";
-    g.appendChild(this.card({ type: "custom:print-deck-stock", entity: this.summary() }));
+    const stock = this.card({ type: "custom:print-deck-stock", entity: this.summary() });
+    stock.setAttribute("full", "");
+    g.appendChild(stock);
     root.appendChild(g);
   }
   stats(root) {

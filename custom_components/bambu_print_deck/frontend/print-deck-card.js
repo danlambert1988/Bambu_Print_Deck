@@ -11,7 +11,7 @@
  * No dependencies: plain custom elements, SVG and CSS.
  */
 (() => {
-  const VERSION = "0.4.0";
+  const VERSION = "0.5.0";
   const SUMMARY = "sensor.print_deck_filament_in_stock";
   // The summary sensor's id can carry an area prefix (sensor.office_bambu_print_deck_...), so find it by what it holds.
   const findSummary = (hass, cfg) => {
@@ -29,6 +29,10 @@
   const hex6 = (c) => "#" + String(c || "808080").replace("#", "").slice(0, 6);
   const isDark = (c) => { const h = hex6(c).slice(1); const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16); return (r * 299 + g * 587 + b * 114) / 1000 < 90; };
   const grams = (g, unit) => unit === "kg" || (unit === "auto" && Math.abs(g) >= 1000) ? (g / 1000).toFixed(2) + " kg" : Math.round(g) + " g";
+  const STATUS = { running: "Printing", pause: "Paused", finish: "Finished", failed: "Failed", idle: "Idle", prepare: "Preparing",
+                   slicing: "Slicing", init: "Starting", offline: "Offline", unknown: "Unknown", unavailable: "Unavailable" };
+  const statusText = (s) => STATUS[s] || String(s || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  window.__printDeckStatus = statusText;
   const titleCase = (s) => String(s || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   let COLOURS = null;  // "GFA01|000000FF" -> {name, code, type}
@@ -205,8 +209,8 @@
       const actCol = act && act.attributes.color ? hex6(act.attributes.color) : "#888";
       const actName = act && act.state && !["unknown", "unavailable", "none"].includes(act.state) ? act.state : "";
       const heatingN = nozT > 0 && noz < nozT - 3, heatingB = bedT > 0 && bed < bedT - 2;
-      const pill = !online ? ["bad", "Offline"] : paused ? ["warn", "Paused"] : printing ? ["on", status === "running" ? "Printing" : titleCase(status)] :
-        status === "finish" ? ["ok", "Finished"] : status === "failed" ? ["bad", "Failed"] : ["", titleCase(status)];
+      const pill = !online ? ["bad", "Offline"] : paused ? ["warn", "Paused"] : printing ? ["on", statusText(status)] :
+        status === "finish" ? ["ok", "Finished"] : status === "failed" ? ["bad", "Failed"] : ["", statusText(status)];
       const hrs = num(this.val(P("remaining_time")));
       const left = hrs > 0 ? (hrs >= 1 ? Math.floor(hrs) + "h " : "") + Math.round((hrs % 1) * 60) + "m" : "";
       const end = this.val(P("end_time"));
@@ -245,7 +249,7 @@
                   <div class="small muted" style="margin-top:2px" data-e="${P("current_layer")}">Layer ${esc(this.val(P("current_layer"), "–"))} / ${esc(this.val(P("total_layer_count"), "–"))}</div>`
                 : `<div class="big" style="font-size:20px">${online ? "Ready" : "Offline"}</div>
                    <div class="small muted" style="margin-top:4px">${online ? "Nothing printing" : "Check power and network"}</div>`}
-                ${actName ? `<div class="row small" style="margin-top:6px;gap:6px" data-e="${P("active_tray")}"><span class="sw" style="background:${actCol};width:12px;height:12px"></span><span class="job">${esc(colourName(act.attributes) || actName)}</span></div>` : ""}
+                ${actName && actName !== "?" && (printing || paused) ? `<div class="row small" style="margin-top:6px;gap:6px" data-e="${P("active_tray")}"><span class="sw" style="background:${actCol};width:12px;height:12px"></span><span class="job">${esc(colourName(act.attributes) || actName)}</span></div>` : ""}
               </div>
             </div>
             <div class="temps">
@@ -320,7 +324,13 @@
       const trays = this.trays();
       if (!trays.length) return "";
       const groups = {};
-      trays.forEach((t) => (groups[t.ext ? "ext" : t.ams] = groups[t.ext ? "ext" : t.ams] || []).push(t));
+      trays.forEach((t) => {
+        if (t.ext) {
+          const s = this.st(t.id);
+          if (!s || s.attributes.empty || ["?", "unknown", "unavailable", "Empty", "empty"].includes(s.state)) return;   // nothing on the external holder
+        }
+        (groups[t.ext ? "ext" : t.ams] = groups[t.ext ? "ext" : t.ams] || []).push(t);
+      });
       return Object.keys(groups).map((g) => {
         const hum = g === "ext" ? null : this.st(this.e(`ams_${g}_humidity`));
         const rh = hum ? num(hum.state, -1) : -1;
@@ -387,16 +397,23 @@
         .spools { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
         .sp { padding: 10px; border-radius: 12px; background: var(--bf-tile); }
         .sp.loaded { outline: 1px solid color-mix(in srgb, var(--bf-accent) 50%, transparent); }
-        .scroll { max-height: 520px; overflow: auto; }
+        .scroll { max-height: 560px; overflow: auto; }
+        :host([full]) .scroll { max-height: none; overflow: visible; }
+        .where { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+        .chip { font-size: 10px; padding: 1px 7px; border-radius: 6px; background: var(--bf-tile); color: var(--bf-muted); white-space: nowrap; }
+        .chip.warn { color: var(--bf-red); background: color-mix(in srgb, var(--bf-red) 14%, transparent); }
+        .stats .tile .small { display: block; margin-top: 2px; }
+        tr.mat td { background: transparent; color: var(--bf-muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; padding-top: 14px; border-bottom: 0; }
       `;
     }
     render() {
       const s = this.st(this.ent);
       if (!s) return `<div class="empty">Bambu Print Deck isn't set up yet.<br><span class="small">Install the integration, restart Home Assistant, then add it under Settings → Devices &amp; services.</span></div>`;
       const A = s.attributes;
-      const rows = (A.colours || []).filter((r) => !this.ui.mat || r.material === this.ui.mat);
+      const rows = (A.colours || []).filter((r) => !this.ui.mat || r.material === this.ui.mat)
+        .slice().sort((a, b) => (a.material || "").localeCompare(b.material || "") || b.used_month_g - a.used_month_g || b.stock_g - a.stock_g);
       const mats = [...new Set((A.colours || []).map((r) => r.material))].sort();
-      const lowSet = new Set(A.low || []);
+      const lowSet = new Set(A.reorder || A.low || []);
       const tabs = [["stock", "Stock"], ["spools", "Spools"], ["jobs", "Print log"]];
       return `
         <div class="row between head wrap">
@@ -405,8 +422,8 @@
         </div>
         <div class="stats">
           <div class="tile" data-e="${this.ent}"><span class="small muted">In stock</span><b>${grams(num(s.state), "kg")}</b></div>
-          <div class="tile"><span class="small muted">Unopened rolls</span><b>${A.full_rolls || 0}</b></div>
-          <div class="tile"><span class="small muted">Part rolls</span><b>${A.part_rolls || 0}</b></div>
+          <div class="tile"><span class="small muted">Full rolls</span><b>${(A.full_rolls || 0) + (A.full_spools || 0)}</b><span class="small muted">${A.full_rolls || 0} unopened · ${A.full_spools || 0} loaded</span></div>
+          <div class="tile"><span class="small muted">Part rolls</span><b>${A.part_rolls || 0}</b><span class="small muted">${A.empty_spools ? A.empty_spools + " empty spool" + (A.empty_spools > 1 ? "s" : "") + " loaded" : "in AMS or on the shelf"}</span></div>
           <div class="tile" data-e="sensor.print_deck_used_month"><span class="small muted">Used 30 days</span><b>${grams(num(this.val("sensor.print_deck_used_month")), "auto")}</b></div>
         </div>
         ${this.ui.tab === "stock" ? this.stockTab(A, rows, mats, lowSet) : this.ui.tab === "spools" ? this.spoolTab(A) : this.jobTab(A)}
@@ -431,22 +448,24 @@
             ${this.ui.addMat === "__other" ? `<div style="grid-column:1/-1"><label>Material name</label><input id="addMatName" placeholder="e.g. eSun PLA+"></div>` : ""}
           </div>` : ""}
         ${rows.length ? `<div class="scroll"><table>
-          <tr><th>Colour</th><th>Unopened</th><th class="n">Part rolls</th><th class="n">Left on part</th><th class="n">Total</th><th class="n">30 days</th><th class="n">Runs out</th></tr>
-          ${rows.map((r) => `
+          <tr><th>Colour</th><th>Unopened</th><th class="n">Full</th><th class="n">Part</th><th class="n">Left on part</th><th class="n">Total</th><th class="n">30 days</th><th class="n">Runs out</th></tr>
+          ${rows.map((r, i) => `${!this.ui.mat && (i === 0 || rows[i - 1].material !== r.material) ? `<tr class="mat"><td colspan="8">${esc(r.material || "Other")}</td></tr>` : ""}
             <tr class="${lowSet.has(r.key) ? "low" : ""}">
-              <td><div class="row" style="gap:8px"><span class="sw" style="background:${r.hex}"></span><div style="min-width:0"><div ${this.colourEnt(r.key)}>${esc(r.colour)}</div><div class="small muted">${esc((r.material || "").replace("Bambu ", "Bambu "))}${r.code ? " · " + r.code : ""}</div></div></div></td>
+              <td><div class="row" style="gap:8px;flex-wrap:nowrap"><span class="sw" style="background:${r.hex}"></span><div style="min-width:0"><div ${this.colourEnt(r.key)}><b>${esc(r.colour)}</b>${r.code ? ` <span class="small muted">${r.code}</span>` : ""}</div>
+                <div class="where">${(r.where || []).map((w) => `<span class="chip">${esc(w)}</span>`).join("")}${r.empty_spools ? `<span class="chip warn">empty spool loaded</span>` : ""}${!(r.where || []).length && !r.full_rolls ? `<span class="chip">on the shelf</span>` : ""}</div></div></div></td>
               <td><div class="row" style="gap:6px">
                 <button class="mini" data-act="roll" data-k="${esc(r.key)}" data-d="-1" title="Remove a roll" ${r.full_rolls ? "" : "disabled"}>−</button>
                 <div class="rolls">${r.full_rolls > 8 ? `<b>${r.full_rolls}</b>` : Array.from({ length: r.full_rolls }, () => `<span class="roll" style="background:${r.hex}"></span>`).join("") || `<span class="muted small">0</span>`}</div>
                 <button class="mini" data-act="roll" data-k="${esc(r.key)}" data-d="1" title="Add a roll">+</button></div></td>
-              <td class="n">${r.part_rolls}${r.unknown_part ? `<span class="muted small" title="AMS can't read what's left">*</span>` : ""}</td>
+              <td class="n">${r.full_spools || "–"}</td>
+              <td class="n">${r.part_rolls || "–"}${r.unknown_part ? `<span class="muted small" title="AMS can't read what's left">*</span>` : ""}</td>
               <td class="n">${grams(r.part_g, "auto")}</td>
               <td class="n"><b>${grams(r.stock_g, "auto")}</b></td>
               <td class="n">${grams(r.used_month_g, "auto")}</td>
               <td class="n">${r.days_left === null || r.days_left === undefined ? '<span class="muted">–</span>' : r.days_left <= 14 ? `<b style="color:var(--bf-red)">${r.days_left} d</b>` : r.days_left + " d"}</td>
             </tr>`).join("")}
         </table></div>
-        ${lowSet.size ? `<div class="small" style="margin-top:8px;color:var(--bf-red)">Red edge: you've used it this month, have no unopened rolls and under 250 g left.</div>` : ""}`
+        ${lowSet.size ? `<div class="small" style="margin-top:8px;color:var(--bf-red)">Red edge: on your shopping list (running out soon, or under 250 g left).</div>` : ""}`
         : `<div class="empty">No filament yet. Add your unopened rolls with “+ Add filament”. Spools in your AMS appear here on their own.</div>`}`;
     }
     colourEnt(key) { const id = "sensor.print_deck_used_" + key; return this.st(id) ? `data-e="${id}"` : ""; }
@@ -602,7 +621,8 @@
           <div class="tile" data-e="sensor.print_deck_used_month"><span class="small muted">30 days</span><b>${fmt(num(W30 && W30.state))}</b></div>
           <div class="tile" data-e="sensor.print_deck_used_year"><span class="small muted">12 months</span><b>${fmt(num(WY && WY.state))}</b></div>
         </div>
-        <div class="chart">
+        ${totals.every((t) => !t) ? `<div class="empty" style="margin-top:12px;border:1px dashed var(--bf-line);border-radius:12px">
+            No filament used yet. Every print from now on is counted here, by colour and by printer.</div>` : `<div class="chart">
           <svg viewBox="0 0 ${W} ${H + 24}">
             ${ticks.map((t) => `<line x1="${padL}" x2="${W}" y1="${H - H * t / max}" y2="${H - H * t / max}" stroke="var(--bf-line)"/>
               <text x="${padL - 6}" y="${H - H * t / max + 4}" text-anchor="end" font-size="11" fill="var(--bf-muted)">${t >= 1000 || unit === "kg" ? (t / 1000).toFixed(1) + "k" : Math.round(t)}</text>`).join("")}
@@ -620,7 +640,7 @@
              <b>${esc(B.labels[hv])}</b> · ${fmt(totals[hv])}
              ${top.filter((c) => c.g[hv] > 0).sort((a, b) => b.g[hv] - a.g[hv]).map((c) => `<div class="row" style="gap:6px;margin-top:4px"><span class="sw" style="width:10px;height:10px;background:${c.hex}"></span><span style="flex:1">${esc(c.name)}</span><b>${fmt(c.g[hv])}</b></div>`).join("")}
            </div>` : ""}
-        </div>
+        </div>`}
         <div class="small muted">${trend === null ? "Tap a bar for the colour breakdown." : `This ${per}: <b class="${trend > 0 ? "up" : "down"}">${trend > 0 ? "▲" : "▼"} ${Math.abs(trend)}%</b> vs last ${per} (${fmt(last)} vs ${fmt(prev)}).`}</div>
         <div class="two">
           <div>

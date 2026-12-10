@@ -169,8 +169,10 @@ class Ledger:
                 sp["location"] = "Shelf"
 
     # ------------------------------------------------------------------ jobs
-    def job_start(self, printer: str, task: str, when: dt.datetime) -> dict:
+    def job_start(self, printer: str, task: str, when: dt.datetime, progress: float = 0.0) -> dict:
+        """progress: how far the print already was when tracking began (picked up mid-print)."""
         job = {"printer": printer, "task": task or "", "start": when.isoformat(), "by_colour": {}, "spools": {},
+               "start_progress": max(0.0, min(100.0, float(progress or 0))),
                "kwh": 0.0, "cost_energy": 0.0, "id": "%s-%s" % (slug(printer), when.strftime("%Y%m%d%H%M%S"))}
         self.data["current"][printer] = job
         return job
@@ -184,6 +186,9 @@ class Ledger:
             return None
         est = sum(job["by_colour"].values())
         exact = float(exact_g) if exact_g and float(exact_g) > 0 else None
+        if exact is not None and job.get("start_progress"):
+            exact *= (100.0 - job["start_progress"]) / 100.0      # only the part we watched
+            job["partial"] = True
         if exact is not None and status != "failed":
             if est > 0:
                 f = exact / est
@@ -212,7 +217,7 @@ class Ledger:
             job["minutes"] = round((when - dt.datetime.fromisoformat(job["start"])).total_seconds() / 60)
         except (TypeError, ValueError):
             job["minutes"] = None
-        if job.get("minutes"):
+        if job.get("minutes") and printer not in self.data.setdefault("hours_from_printer", []):
             ph = self.data["printer_hours"]
             ph[printer] = round(ph.get(printer, 0.0) + job["minutes"] / 60.0, 3)
         job["cost_filament"] = round(sum(g / 1000.0 * self.price_per_kg(k) for k, g in job["by_colour"].items()), 2)
@@ -285,6 +290,18 @@ class Ledger:
             out.append({"key": key, "name": name, "every_h": every, "since_h": since,
                         "due": since >= every, "pct": min(100, round(100 * since / every))})
         return out
+
+    def set_hours(self, printer: str, hours) -> None:
+        """Use the printer's own hour counter when it has one. The first time a printer is seen, every
+        maintenance job starts counting from now (we can't know when it was last done)."""
+        src = self.data.setdefault("hours_from_printer", [])
+        if hours is not None and hours >= 0:
+            self.data["printer_hours"][printer] = round(hours, 2)
+            if printer not in src:
+                src.append(printer)
+        if printer not in self.data["maint"]:
+            now_h = self.data["printer_hours"].get(printer, 0.0)
+            self.data["maint"][printer] = {k: now_h for k in self.MAINT}
 
     def mark_done(self, printer: str, key: str) -> None:
         self.data["maint"].setdefault(printer, {})[key] = self.data["printer_hours"].get(printer, 0.0)
@@ -380,28 +397,34 @@ class Ledger:
         for k in keys:
             info = self.data["colour_info"].get(k) or {"key": k, "material": "", "colour": k, "hex": "#808080", "code": ""}
             st = self.data["stock"].get(k) or {}
-            parts = [sp for sp in self.data["spools"].values()
-                     if sp["colour"] == k and not sp.get("finished") and sp.get("remain_pct", -1) != 0]
+            mine = [sp for sp in self.data["spools"].values() if sp["colour"] == k and not sp.get("finished")]
+            fulls = [sp for sp in mine if sp.get("remain_pct", -1) >= FULL_PCT]
+            parts = [sp for sp in mine if sp.get("remain_pct", -1) < FULL_PCT and sp.get("remain_pct", -1) != 0]
+            empties = [sp for sp in mine if sp.get("remain_pct", -1) == 0 and sp.get("loaded")]
             part_g = sum(sp["weight_g"] * sp["remain_pct"] / 100.0 for sp in parts if sp.get("remain_pct", -1) > 0)
+            full_g = sum(sp["weight_g"] * sp["remain_pct"] / 100.0 for sp in fulls)
             roll_g = float(st.get("roll_g") or DEFAULT_ROLL_G)
             full = int(st.get("count", 0))
             avg = wins["month"].get(k, 0.0) / days_used
-            stock_g = full * roll_g + part_g
+            stock_g = full * roll_g + part_g + full_g
             rows.append(dict(info, avg_g_day=round(avg, 1), days_left=(round(stock_g / avg) if avg > 0 else None),
                              price_kg=self.price_per_kg(k), stock_value=round(stock_g / 1000 * self.price_per_kg(k), 2),
-                             full_rolls=full, part_rolls=len(parts), part_g=round(part_g),
+                             full_rolls=full, full_spools=len(fulls), part_rolls=len(parts), part_g=round(part_g),
+                             empty_spools=len(empties),
+                             where=sorted(sp.get("location", "") for sp in mine if sp.get("loaded")),
                              unknown_part=sum(1 for sp in parts if sp.get("remain_pct", -1) < 0),
-                             stock_g=round(full * roll_g + part_g), roll_g=roll_g,
+                             stock_g=round(stock_g), roll_g=roll_g,
                              used_total_g=round(self.data["totals"].get(k, 0.0), 1),
                              **{"used_%s_g" % n: round(w.get(k, 0.0), 1) for n, w in wins.items()}))
         return sorted(rows, key=lambda r: (-r["used_month_g"], -r["used_total_g"], r["material"], r["colour"]))
 
-    def reorder(self, today: dt.date, within_days: int = 14) -> list:
-        """Colours to buy: running out within `within_days` at your 30-day rate, or none left that you use."""
+    def reorder(self, today: dt.date, within_days: int = 14, low_g: float = 250) -> list:
+        """Colours to buy: running out within `within_days` at your 30-day rate, or under `low_g` in total
+        for a colour you have loaded or have used."""
         out = []
         for r in self.summary(today):
             soon = r["days_left"] is not None and r["days_left"] <= within_days
-            empty = r["used_month_g"] > 0 and r["full_rolls"] == 0 and r["part_g"] < 250
+            empty = r["stock_g"] < low_g and (r["used_total_g"] > 0 or r["where"])
             until = self.data["ordered"].get(r["key"])
             if (soon or empty) and not (until and until >= today.isoformat()):
                 out.append(r)

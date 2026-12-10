@@ -97,6 +97,8 @@ class Summary(Grams):
             "printers": [p["name"] for p in self.deck.printers],
             "full_rolls": sum(r["full_rolls"] for r in rows),
             "part_rolls": sum(r["part_rolls"] for r in rows),
+            "full_spools": sum(r["full_spools"] for r in rows),
+            "empty_spools": sum(r["empty_spools"] for r in rows),
             "low": [r["key"] for r in rows if r["full_rolls"] == 0 and r["used_month_g"] > 0 and r["part_g"] < 250],
             "reorder": [r["key"] for r in self.led.reorder(today, int(self.deck.opts.get("reorder_days", 14)))],
             "costs": {n: self.led.cost_window(today, d) for n, d in (("week", 7), ("month", 30), ("year", 365))},

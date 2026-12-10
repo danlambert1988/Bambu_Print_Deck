@@ -65,8 +65,8 @@ def test_new_spool_opens_a_roll_from_stock():
     led.observe_tray("p1s", "AMS1 T1", tray(100, uuid="B" * 32), T0, False)
     led.observe_tray("p1s", "AMS1 T2", tray(40, uuid="C" * 32), T0, False)   # part roll, no stock change
     row = next(r for r in led.summary(T0.date()) if r["key"] == "bambu_pla_matte_charcoal")
-    assert row["full_rolls"] == 2 and row["part_rolls"] == 2
-    assert row["part_g"] == 1400 and row["stock_g"] == 3400
+    assert row["full_rolls"] == 2 and row["full_spools"] == 1 and row["part_rolls"] == 1
+    assert row["part_g"] == 400 and row["stock_g"] == 3400
 
 
 def test_windows_and_series():
@@ -137,3 +137,20 @@ def test_forecast_and_reorder():
     assert [r["key"] for r in led.reorder(T0.date(), 21)] == ["bambu_pla_matte_charcoal"]
     led.mark_ordered("bambu_pla_matte_charcoal", T0.date())
     assert led.reorder(T0.date(), 21) == []
+
+
+def test_mid_print_pickup_scales_only_the_watched_part():
+    led = Ledger(COLOURS)
+    led.observe_tray("p1s", "S", tray(50), T0, False)
+    led.job_start("p1s", "box", T0, progress=75)
+    led.observe_tray("p1s", "S", tray(48), T0, True)          # 20 g seen in the last quarter
+    led.job_end("p1s", "finish", T0, exact_g=100.0)           # whole print 100 g, last quarter 25 g
+    assert led.data["totals"]["bambu_pla_matte_charcoal"] == 25.0 and led.data["jobs"][-1]["partial"]
+
+
+def test_hours_from_printer_and_maintenance_baseline():
+    led = Ledger(COLOURS)
+    led.set_hours("p1s", 340.0)
+    assert not any(t["due"] for t in led.maintenance("p1s"))  # first sight: counting starts now
+    led.set_hours("p1s", 361.0)
+    assert {t["key"]: t for t in led.maintenance("p1s")}["plate"]["due"]

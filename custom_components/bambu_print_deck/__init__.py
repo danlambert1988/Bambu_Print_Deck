@@ -34,7 +34,8 @@ PHOTO_DIR = "bambu_print_deck/photos"        # under the config folder, served o
 KEEP_PHOTOS = 300
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-KEYS = {"print_status": "status", "print_weight": "weight", "active_tray": "active", "task_name": "task"}
+KEYS = {"print_status": "status", "print_weight": "weight", "active_tray": "active", "task_name": "task",
+        "subtask_name": "task", "print_progress": "progress", "total_usage_hours": "hours"}
 TRAYS = {"tray", "external_spool"}
 
 
@@ -105,9 +106,10 @@ class PrintDeck:
         for p in self.printers:
             watch += [p["status"], *p["trays"], *self.autos.watch_ids(p)]
             self.scan(p, printing=False)               # baseline: register spools, no usage
+            self.sync_hours(p)
             st = self.hass.states.get(p["status"])
             if st and st.state in PRINTING and p["name"] not in self.ledger.data["current"]:
-                self.ledger.job_start(p["name"], self.task(p), dt_util.now())
+                self.ledger.job_start(p["name"], self.task(p), dt_util.now(), self.progress(p))
         if opts.get(CONF_ENERGY):
             self.unsubs.append(async_track_state_change_event(self.hass, [opts[CONF_ENERGY]], self._energy))
         if opts.get(CONF_SPOOLMAN):
@@ -135,6 +137,22 @@ class PrintDeck:
     def task(self, p) -> str:
         st = self.state(p.get("task"))
         return st.state if st and st.state not in ("unknown", "unavailable") else ""
+
+    def progress(self, p) -> float:
+        st = self.state(p.get("progress"))
+        try:
+            return float(st.state)
+        except (AttributeError, TypeError, ValueError):
+            return 0.0
+
+    def sync_hours(self, p) -> None:
+        """Print hours from the printer's own counter when it has one (maintenance runs off these)."""
+        st = self.state(p.get("hours"))
+        try:
+            hrs = float(st.state)
+        except (AttributeError, TypeError, ValueError):
+            hrs = None
+        self.ledger.set_hours(p["name"], hrs)
 
     def printing(self, p) -> bool:
         st = self.state(p["status"])
@@ -172,7 +190,7 @@ class PrintDeck:
             if eid == p["status"]:
                 was = old.state if old else ""
                 if new.state in PRINTING and was not in PRINTING:
-                    self.ledger.job_start(p["name"], self.task(p), now)
+                    self.ledger.job_start(p["name"], self.task(p), now, 0.0)
                 elif new.state in ENDED and p["name"] in self.ledger.data["current"]:
                     self.scan(p, printing=True)        # catch the last drop before closing the job
                     w = self.state(p.get("weight"))
@@ -182,7 +200,11 @@ class PrintDeck:
                         exact = None
                     act = self.state(p.get("active"))
                     status = "failed" if new.state == "failed" else ("cancelled" if new.state == "idle" else "finish")
+                    cur = self.ledger.data["current"].get(p["name"])
+                    if cur is not None and not cur.get("task"):
+                        cur["task"] = self.task(p)
                     job = self.ledger.job_end(p["name"], status, now, exact, dict(act.attributes) if act else None)
+                    self.sync_hours(p)
                     if job:
                         self._job_ended(p, job)
                 self.save()
@@ -278,6 +300,8 @@ class PrintDeck:
 
     @callback
     def _midnight(self, _now) -> None:
+        for p in self.printers:
+            self.sync_hours(p)
         self.check_reorder()
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
 
