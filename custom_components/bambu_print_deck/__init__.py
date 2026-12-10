@@ -102,7 +102,17 @@ class PrintDeck:
         self.opts = opts
         self.ledger.prices = {"_default": float(opts.get(CONF_PRICE_KG, 20.0)), **(opts.get("material_prices") or {})}
         self.printers = resolve_printers(self.hass, opts.get(CONF_PRINTERS, []), opts.get(CONF_NAMES, {}))
+        names = self.ledger.data.setdefault("printer_names", {})      # entry_id -> name it was logged under
+        renamed = False
+        for p in self.printers:
+            was = names.get(p["entry_id"])
+            if was and was != p["name"]:
+                self.ledger.rename_printer(was, p["name"])
+                renamed = True
+            names[p["entry_id"]] = p["name"]
         self.known_colours = set(self.ledger.data["totals"])
+        if renamed:
+            self.save()
         watch = []
         for p in self.printers:
             watch += [p["status"], *p["trays"], *self.autos.watch_ids(p)]
@@ -394,10 +404,33 @@ def ws_printers(hass: HomeAssistant, connection, msg) -> None:  # noqa: D401
                                        "currency": opts.get("currency", "£")})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "bambu_print_deck/rename", vol.Required("printer"): str,
+                                  vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=40))})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_rename(hass: HomeAssistant, connection, msg) -> None:
+    """The pencil on a printer card: saves the new name in the integration's options (history moves with it)."""
+    decks = list(hass.data.get(DOMAIN, {}).values())
+    p = next((p for d in decks for p in d.printers if p["prefix"] == msg["printer"]), None)
+    if not decks or p is None:
+        connection.send_error(msg["id"], "not_found", "Printer not found")
+        return
+    entry = decks[0].entry
+    names = {**(entry.options.get(CONF_NAMES) or entry.data.get(CONF_NAMES) or {}), p["entry_id"]: msg["name"]}
+    taken = {q["name"].casefold() for q in decks[0].printers if q["entry_id"] != p["entry_id"]}
+    if msg["name"].casefold() in taken:
+        connection.send_error(msg["id"], "name_taken", "Another printer already has that name")
+        return
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_PRINTERS: decks[0].opts.get(CONF_PRINTERS, []),
+                                                           CONF_NAMES: names})            # the update listener reloads
+    connection.send_result(msg["id"], {"name": msg["name"]})
+
+
 async def async_setup(hass: HomeAssistant, config) -> bool:
     """Serve the dashboard cards and load them on every dashboard, so there's no resource to add by hand."""
     websocket_api.async_register_command(hass, ws_printers)
     websocket_api.async_register_command(hass, ws_photos)
+    websocket_api.async_register_command(hass, ws_rename)
     if getattr(hass, "http", None) is None:
         return True
     try:

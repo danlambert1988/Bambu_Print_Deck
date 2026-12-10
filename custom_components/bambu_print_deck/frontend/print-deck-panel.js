@@ -226,6 +226,12 @@ class PrintDeckPanel extends HTMLElement {
     try { this.deck = await this._hass.callWS({ type: "bambu_print_deck/printers" }); } catch (e) { this.deck = { printers: [], error: String(e.message || e) }; }
     if (window.__printDeckColours) window.__printDeckColours().then((c) => { this.colours = c; this._sig = ""; this.draw(); });
     this.shell();
+    // A printer renamed from its card: the integration reloads, then the new names are fetched for every tab.
+    this.addEventListener("print-deck-renamed", () => setTimeout(() => this.refreshPrinters(), 3000));
+  }
+  async refreshPrinters(tries = 3) {
+    try { this.deck = await this._hass.callWS({ type: "bambu_print_deck/printers" }); this._sig = ""; this.draw(); }
+    catch (e) { if (tries > 1) setTimeout(() => this.refreshPrinters(tries - 1), 2000); }
   }
   // ---------------------------------------------------------------- lookups
   st(id) { return this._hass.states[id]; }

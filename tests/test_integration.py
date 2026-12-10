@@ -226,3 +226,26 @@ async def test_history_keeps_model_preview(hass: HomeAssistant, hass_ws_client, 
     msg = await ws.receive_json()
     urls = msg["result"][job["id"]]
     assert "kind=cover" in urls["cover"] and "kind=photo" in urls["photo"] and "authSig" in urls["cover"]
+
+
+async def test_rename_from_card(hass: HomeAssistant, hass_ws_client):
+    from homeassistant.setup import async_setup_component
+    await setup_printer(hass)
+    assert await async_setup_component(hass, "websocket_api", {})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.p1s_t_print_status", "running")
+    await hass.async_block_till_done()
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "bambu_print_deck/rename", "printer": "p1s_t", "name": "  Workshop P1S "})
+    msg = await ws.receive_json()
+    assert msg["success"] and msg["result"]["name"] == "Workshop P1S"
+    await hass.async_block_till_done()
+    await ws.send_json({"id": 2, "type": "bambu_print_deck/printers"})
+    msg = await ws.receive_json()
+    assert msg["result"]["printers"][0]["name"] == "Workshop P1S"
+    deck = list(hass.data[DOMAIN].values())[0]
+    assert "Workshop P1S" in deck.ledger.data["current"] and "P1S" not in deck.ledger.data["current"]

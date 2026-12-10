@@ -214,6 +214,17 @@
         ha-card { padding: 16px 16px 14px; }
         .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
         .nm { font-size: 22px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .nmw { display: flex; align-items: center; gap: 4px; min-width: 0; }
+        .pen { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: #607d8b; cursor: pointer;
+               display: grid; place-items: center; padding: 0; opacity: .7; }
+        .pen:hover { color: var(--bf-accent); opacity: 1; background: rgba(77,182,172,.12); }
+        .nmx { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; }
+        .nmx input { min-width: 0; flex: 1; font: 700 17px/1.2 inherit; color: inherit; background: rgba(0,0,0,.35);
+                     border: 1px solid rgba(77,182,172,.5); border-radius: 8px; padding: 3px 7px; }
+        .nmx button { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); background: transparent;
+                      color: #b0bec5; cursor: pointer; padding: 0; font-size: 14px; }
+        .nmx button.ok { color: var(--bf-accent); border-color: rgba(77,182,172,.5); }
+        .nmerr { color: var(--bf-red); font-size: 11px; margin-top: 4px; }
         .job { display: flex; gap: 10px; align-items: center; margin-top: 12px; min-height: 46px; }
         .thumb { width: 46px; height: 46px; border-radius: 12px; flex: none; background: rgba(0,0,0,.35) center / contain no-repeat;
                  border: 1px solid rgba(255,255,255,.08); display: grid; place-items: center; color: #455a64; }
@@ -333,8 +344,9 @@
           <div class="pbar"><i style="width:0"></i></div>`;
       }
       return `
-        <div class="hd"><div class="nm">${esc(this.config.name || this.config.printer.split("_")[0].toUpperCase())}</div>
+        <div class="hd">${this.nameHtml()}
           <span class="pill ${pill[0]}" data-e="${P("print_status")}">${esc(pill[1])}</span></div>
+        ${(this.ui || {}).nmerr ? `<div class="nmerr">${esc(this.ui.nmerr)}</div>` : ""}
         <div class="job">
           <div class="thumb" data-e="${this.e("cover_image", "image")}" style="${pic ? `background-image:url('${pic}')` : ""}">${pic ? "" : "<svg width='20' height='20' viewBox='0 0 24 24'><path fill='currentColor' d='M19 6h-1V2H6v4H5a3 3 0 0 0-3 3v6h4v7h12v-7h4V9a3 3 0 0 0-3-3M8 4h8v2H8zm8 16H8v-5h8z'/></svg>"}</div>
           <div class="jt" data-e="${P("task_name")}"><b title="${esc(job)}">${esc(job || (online ? "No job yet" : "Offline"))}</b><span>${esc(fil || (active ? "" : job ? "Last job" : ""))}</span></div>
@@ -362,6 +374,7 @@
     }
     // The camera is Home Assistant's own picture card (live stream where the printer has one), mounted once.
     async afterPaint() {
+      this.wireName();
       const box = this.shadowRoot.querySelector(".cam[data-camid]");
       if (!box || box.firstElementChild || this._camBusy) return;
       this._camBusy = true;
@@ -434,6 +447,29 @@
       if (use && printing) return `<span class="rf off" title="Can't re-read the spool that's printing">${RF_ICON}</span>`;
       return `<button class="rf ${busy ? "busy" : ""}" data-act="rfid" data-id="${t.id}" title="${busy ? "Reading the tag…" : "Re-read the RFID tag"}">${RF_ICON}</button>`;
     }
+    printerName() { return (this.ui || {}).newName || this.config.name || this.config.printer.split("_")[0].toUpperCase(); }
+    // Name with a pencil; the pencil turns it into a box (Enter or ✓ saves, Esc or ✕ cancels).
+    nameHtml() {
+      if (!(this.ui || {}).nmedit) return `<div class="nmw"><div class="nm">${esc(this.printerName())}</div>
+        <button class="pen" data-act="nmedit" title="Rename this printer"><svg width="14" height="14" viewBox="0 0 24 24"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"/></svg></button></div>`;
+      return `<div class="nmx"><input id="nmin" maxlength="40" value="${esc(this.printerName())}"><button class="ok" data-act="nmsave" title="Save">✓</button><button data-act="nmcancel" title="Cancel">✕</button></div>`;
+    }
+    wireName() {
+      const i = this.shadowRoot.getElementById("nmin");
+      if (i && !i._wired) {
+        i._wired = true; i.focus(); i.select();
+        i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") this.act("nmsave", {}); if (ev.key === "Escape") this.act("nmcancel", {}); });
+      }
+    }
+    rename() {
+      const i = this.shadowRoot.getElementById("nmin");
+      const name = i ? i.value.trim() : "";
+      if (!name || name === this.printerName()) { this.ui.nmedit = false; this.rerender(); return; }
+      this._hass.callWS({ type: "bambu_print_deck/rename", printer: this.config.printer, name }).then(() => {
+        this.ui.newName = name; this.ui.nmedit = false; this.ui.nmerr = ""; this.rerender();
+        this.dispatchEvent(new CustomEvent("print-deck-renamed", { bubbles: true, composed: true, detail: { printer: this.config.printer, name } }));
+      }).catch((e) => { this.ui.nmerr = e && e.code === "name_taken" ? "Another printer already has that name" : e && e.code === "unauthorized" ? "Only an admin can rename printers" : "Couldn't save the name"; this.rerender(); });
+    }
     // Print Deck's own record of the spool in this tray (by RFID), if it has one.
     deckSpool(a) {
       const S = this.st(findSummary(this._hass, {}));
@@ -442,6 +478,9 @@
     }
     act(a, d) {
       this.ui = this.ui || {};
+      if (a === "nmedit") { this.ui.nmedit = true; this.ui.nmerr = ""; this.rerender(); return; }
+      if (a === "nmcancel") { this.ui.nmedit = false; this.ui.nmerr = ""; this.rerender(); return; }
+      if (a === "nmsave") { this.rename(); return; }
       if (a === "fix") { this.ui.fix = this.ui.fix === d.id ? "" : d.id; this.rerender(); return; }
       if (a === "fixset") {
         const g = d.g !== undefined ? +d.g : +((this.shadowRoot.getElementById("fixg") || {}).value || NaN);

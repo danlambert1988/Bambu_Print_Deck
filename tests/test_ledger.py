@@ -190,3 +190,18 @@ def test_small_print_does_not_trigger_and_user_can_set_grams():
     led.job_start("p2s", "clip", T0)
     led.job_end("p2s", "finish", T0, exact_g=5.0, feeding=tray(4))
     assert sp["remain_g"] == 995.0
+
+
+def test_rename_printer_keeps_history():
+    led = Ledger(COLOURS)
+    led.observe_tray("P2S 1527", "AMS1 T1", tray(80), T0, False)
+    led.job_start("P2S 1527", "box", T0)
+    led.observe_tray("P2S 1527", "AMS1 T1", tray(77), T0, True)
+    led.job_end("P2S 1527", "finish", T0 + dt.timedelta(hours=2))
+    led.set_hours("P2S 1527", 100)
+    led.rename_printer("P2S 1527", "Left P2S")
+    assert led.data["jobs"][-1]["printer"] == "Left P2S"
+    assert "Left P2S" in led.data["maint"] and "P2S 1527" not in led.data["maint"]
+    assert led.data["spools"]["A" * 32]["location"] == "Left P2S AMS1 T1"
+    day = led.data["daily"][T0.date().isoformat()]
+    assert day.get("printer:Left P2S") == 30.0 and "printer:P2S 1527" not in day

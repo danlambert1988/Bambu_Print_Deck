@@ -373,6 +373,32 @@ class Ledger:
         self._event("added" if count >= 0 else "removed", key, abs(int(count)), when)
         return st
 
+    def rename_printer(self, old: str, new: str) -> None:
+        """Carry a printer's history over to its new name: current job, hours, care, jobs, daily usage, spools."""
+        if not old or not new or old == new:
+            return
+        d = self.data
+        for key in ("current", "printer_hours", "maint", "printer_totals"):
+            if old in d.get(key, {}) and new not in d[key]:
+                d[key][new] = d[key].pop(old)
+        if old in d.get("hours_from_printer", []):
+            d["hours_from_printer"] = [new if x == old else x for x in d["hours_from_printer"]]
+        for job in d.get("jobs", []):
+            if job.get("printer") == old:
+                job["printer"] = new
+        if (cur := d.get("current", {}).get(new)) is not None:
+            cur["printer"] = new
+        for day in d.get("daily", {}).values():
+            if "printer:" + old in day:
+                day["printer:" + new] = round(day.get("printer:" + new, 0.0) + day.pop("printer:" + old), 2)
+        for sid, sp in list(d.get("spools", {}).items()):
+            loc = str(sp.get("location", ""))
+            if loc.startswith(old + " "):
+                sp["location"] = new + loc[len(old):]
+            if sid.startswith("manual:%s:" % old):
+                d["spools"]["manual:%s:%s" % (new, sid.split(":", 2)[2])] = d["spools"].pop(sid)
+                d["spools"]["manual:%s:%s" % (new, sid.split(":", 2)[2])]["id"] = "manual:%s:%s" % (new, sid.split(":", 2)[2])
+
     def _count_own(self, sp: dict, grams: float, printer_pct: int) -> None:
         """A print used `grams` from this spool and the printer's % never moved: the printer isn't tracking it.
         From now on Print Deck counts it down itself, assuming it was full when first seen (tap to correct)."""
