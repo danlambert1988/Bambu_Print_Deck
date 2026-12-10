@@ -247,16 +247,17 @@
         .nmx button.ok { color: var(--bf-accent); border-color: rgba(77,182,172,.5); }
         .nmerr { color: var(--bf-red); font-size: 11px; margin-top: 4px; }
         .job { display: flex; gap: 10px; align-items: center; margin-top: 12px; min-height: 46px; }
-        .thumb { width: 46px; height: 46px; border-radius: 12px; flex: none; background: rgba(0,0,0,.35) center / contain no-repeat;
+        .thumb { width: 56px; height: 56px; border-radius: 14px; flex: none; background: rgba(0,0,0,.35) center / contain no-repeat;
                  border: 1px solid rgba(255,255,255,.08); display: grid; place-items: center; color: #455a64; }
         .jt { min-width: 0; }
-        .jt b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.25; word-break: break-word; }
-        .jt span { display: block; font-size: 12px; color: var(--bf-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .jt b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14.5px; line-height: 1.25; word-break: break-word; }
+        .jt span { display: block; font-size: 12.5px; color: var(--bf-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .prog { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-        .pct { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -1px; }
+        .pct { font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -1px; }
         .pct small { font-size: 18px; color: var(--bf-muted); margin-left: 1px; }
         .vr { width: 1px; align-self: stretch; background: rgba(255,255,255,.12); }
-        .fin b { font-size: 20px; display: block; margin-top: 2px; }
+        .fin b { font-size: 22px; display: block; margin-top: 2px; }
+        .fin .ok { color: var(--bf-green); } .fin .bad { color: var(--bf-red); }
         .fin span { font-size: 12px; color: var(--bf-muted); }
         .pbar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.07); margin-top: 12px; overflow: hidden; }
         .pbar i { display: block; height: 100%; border-radius: 4px; background: var(--c, var(--bf-accent)); box-shadow: 0 0 12px var(--c, var(--bf-accent)); transition: width 1s ease; }
@@ -288,11 +289,11 @@
         .slot.use .dot { box-shadow: 0 0 0 2px #0b1316, 0 0 0 4px #ff1744, 0 0 10px 2px rgba(255,23,68,.6); }
         .dot.none { border: 2px dashed #455a64; background: transparent; box-sizing: border-box; }
         .sl { min-width: 0; }
-        .sl .t { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sl .t { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sl .t em { font-style: normal; color: #ff5252; font-size: 9px; font-weight: 800; letter-spacing: 1px; border: 1px solid #ff5252;
                     border-radius: 5px; padding: 0 4px; margin-left: 4px; vertical-align: 1px; }
-        .sl .bar { margin-top: 5px; height: 4px; }
-        .pc { text-align: right; font-weight: 700; font-size: 13px; }
+        .sl .bar { margin-top: 6px; height: 5px; }
+        .pc { text-align: right; font-weight: 600; font-size: 14px; }
         .rf { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: #78909c;
               border: 1px solid transparent; background: transparent; padding: 0; }
         .rf:hover { color: var(--bf-accent); border-color: rgba(77,182,172,.4); }
@@ -345,8 +346,10 @@
       const img = this.st(this.e("cover_image", "image"));
       const dl = this.val(P("gcode_file_downloaded"));
       const pic = img && img.attributes.entity_picture && !["unavailable", "unknown"].includes(img.state) && !["off", "False", "unknown", "unavailable", ""].includes(dl) ? img.attributes.entity_picture : "";
-      const fil = act && act.state && !["unknown", "unavailable", "none", "?"].includes(act.state) && active
+      const fil = act && act.state && !["unknown", "unavailable", "none", "?", "Empty"].includes(act.state)
         ? ((act.state || "").replace("Bambu ", "") + (colourName(aa) ? " · " + colourName(aa) : "")) : "";
+      const stS = this.st(P("print_status"));
+      const doneAt = stS ? new Date(stS.last_changed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "–";
       const hms = this.val(this.e("hms_errors", "binary_sensor")) === "on";
       const door = this.val(this.e("door", "binary_sensor")) === "on";
       const tC = (v, t, heating, hot) => `<b class="${heating ? "heat" : hot ? "hot" : ""}">${Math.round(v)}°</b>`;
@@ -357,7 +360,7 @@
           <div class="pbar" style="--c:${pcol}" data-e="${P("current_layer")}"><i style="width:${prog}%"></i></div>`;
       } else if (status === "finish" || status === "failed") {
         progHtml = `<div class="prog"><div class="pct">${status === "finish" ? 100 : Math.round(prog)}<small>%</small></div><div class="vr"></div>
-            <div class="fin"><div class="lab">${status === "finish" ? "Finished" : "Stopped"}</div><b style="font-size:15px">${status === "finish" ? "✓ Complete" : "✕ Failed"}</b><span>Clear the plate</span></div></div>
+            <div class="fin" data-e="${P("print_status")}"><div class="lab">${status === "finish" ? "Finished at" : "Stopped at"}</div><b>${doneAt}</b><span class="${status === "finish" ? "ok" : "bad"}">${status === "finish" ? "✓ Complete" : "✕ Failed"}</span></div></div>
           <div class="pbar" style="--c:${pcol}"><i style="width:${status === "finish" ? 100 : prog}%"></i></div>`;
       } else {
         progHtml = `<div class="prog"><div class="pct" style="font-size:28px">${online ? "Ready" : "Offline"}</div><div class="vr"></div>
@@ -735,6 +738,28 @@
         .two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-top: 14px; }
         @media (max-width: 700px) { .two { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
         .up { color: var(--bf-red); } .down { color: var(--bf-green); }
+        ${this.config.layout === "deck" ? `
+        ha-card { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+        .dk { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; }
+        @media (max-width: 1250px) { .dk { grid-template-columns: 1fr; } }
+        .pane { background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02)); border: 1px solid rgba(255,255,255,.08);
+                border-radius: 22px; padding: 18px 22px; min-width: 0; }
+        .ttl { font-size: 17px; letter-spacing: 4px; text-transform: uppercase; font-weight: 600; color: #eceff1; margin-bottom: 10px; }
+        .seg2 { display: inline-flex; border: 1px solid rgba(255,255,255,.15); border-radius: 10px; overflow: hidden; }
+        .seg2 button { background: transparent; border: 0; border-left: 1px solid rgba(255,255,255,.1); color: #cfd8dc; font: inherit; font-size: 12px;
+                       letter-spacing: 1px; text-transform: uppercase; padding: 6px 16px; cursor: pointer; }
+        .seg2 button:first-child { border-left: 0; }
+        .seg2 button.sel { background: rgba(38,166,154,.9); color: #fff; font-weight: 700; }
+        .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 26px; margin-top: 6px; font-size: 12.5px; letter-spacing: 1px; text-transform: uppercase; color: #cfd8dc; }
+        .legend i { display: inline-block; width: 14px; height: 11px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+        .lr2 { display: grid; grid-template-columns: 22px minmax(70px, .9fr) minmax(0, 1.3fr) 70px 48px; gap: 10px; align-items: center; margin: 9px 0; font-size: 13px; cursor: pointer; }
+        .lr2.np { grid-template-columns: minmax(70px, .9fr) minmax(0, 1.5fr) 70px 48px; }
+        .lr2 .sq { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(255,255,255,.25); }
+        .lr2 .nm { text-transform: uppercase; letter-spacing: .5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .lr2 .bar { height: 9px; } .lr2 .bar i { background: var(--bf-accent); }
+        .lr2 b { text-align: right; font-weight: 500; } .lr2 .pc { text-align: right; color: #b0bec5; }
+        .dz { margin-top: 12px; border: 1px dashed var(--bf-line); border-radius: 12px; }
+        .tip { background: rgba(10,18,20,.95); border-color: rgba(255,255,255,.2); }` : ""}
       `;
     }
     buckets(A) {
@@ -743,7 +768,7 @@
       if (p === "day" || p === "week") {
         const s = A.series || { dates: [], colours: [] };
         if (p === "day") {
-          const n = 30, start = Math.max(0, s.dates.length - n);
+          const n = this.config.layout === "deck" ? 7 : 30, start = Math.max(0, s.dates.length - n);
           return { labels: s.dates.slice(start).map((d) => new Date(d + "T12:00").toLocaleDateString([], { day: "numeric", month: "short" })),
                    cols: s.colours.map((c) => ({ key: c.key, name: c.name, hex: c.hex, g: c.g.slice(start) })) };
         }
@@ -790,6 +815,7 @@
       const pMax = Math.max(1, ...Object.values(byPrinter));
       const hv = this.ui.hover;
       const per = { day: "day", week: "week", month: "month", year: "year" }[this.ui.period];
+      if (this.config.layout === "deck") return this.deckHtml(A, B, top, totals, max, unit, fmt, sumCol, tot, byPrinter, hv);
       return `
         <div class="row between wrap">
           <div class="title">Filament usage</div>
@@ -844,6 +870,62 @@
             ${Object.entries(A.printer_totals || {}).map(([p, g]) => `<div class="row between small"><span>${esc(p)}</span><b>${fmt(g)}</b></div>`).join("") || `<div class="small muted">Nothing yet.</div>`}
           </div>
         </div>`}`;
+    }
+    // The Print Deck page's layout: chart on the left, most used colours and printers on the right (as in the concept).
+    deckHtml(A, B, top, totals, max, unit, fmt, sumCol, tot, byPrinter, hv) {
+      const n = B.labels.length || 1;
+      const W = 1000, H = 250, padL = 70, padT = 26, bw = (W - padL) / n;
+      const step = [50, 100, 200, 250, 500, 1000, 2000, 5000].find((x) => max / x <= 7) || 10000;
+      const yMax = Math.max(step, Math.ceil(max / step) * step);
+      const ticks = []; for (let t = 0; t <= yMax; t += step) ticks.push(t);
+      const y = (v) => padT + H - H * v / yMax;
+      const gl = (g) => unit === "kg" ? (g / 1000).toFixed(2) + " kg" : Math.round(g).toLocaleString() + " g";
+      const empty = totals.every((t) => !t);
+      const ptot = Object.values(byPrinter).reduce((a, b) => a + b, 0);
+      const chart = empty ? `<div class="empty dz">No filament used yet. Every print from now on is counted here, by colour and by printer.</div>` : `<div class="chart">
+          <svg viewBox="0 0 ${W} ${padT + H + 30}">
+            <text x="14" y="${padT + H / 2}" transform="rotate(-90 14 ${padT + H / 2})" text-anchor="middle" font-size="12" letter-spacing="1.5" fill="var(--bf-muted)">FILAMENT (${unit === "kg" ? "KG" : "GRAMS"})</text>
+            ${ticks.map((t) => `<line x1="${padL}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(255,255,255,.07)"/>
+              <text x="${padL - 8}" y="${y(t) + 4}" text-anchor="end" font-size="13" fill="var(--bf-muted)">${unit === "kg" ? (t / 1000).toFixed(1) + " kg" : t.toLocaleString() + " g"}</text>`).join("")}
+            ${B.labels.map((lab, i) => {
+              let yy = padT + H;
+              const x = padL + i * bw + bw * .2, w = bw * .6;
+              const bars = top.map((c) => { const v = c.g[i] || 0; if (!v) return ""; const h = H * v / yMax; yy -= h;
+                return `<rect class="b" x="${x}" y="${yy}" width="${w}" height="${h}" fill="${c.hex}" style="animation: bf-rise .6s ease ${i * 30}ms both"/>`; }).join("");
+              const showLab = n <= 14 || i % Math.ceil(n / 10) === 0 || i === n - 1;
+              return `<g class="col" data-act="hover" data-i="${i}">
+                <rect x="${padL + i * bw}" y="${padT}" width="${bw}" height="${H}" fill="${hv === i ? "rgba(127,127,127,.10)" : "transparent"}"/>${bars}
+                ${totals[i] ? `<text x="${x + w / 2}" y="${yy - 8}" text-anchor="middle" font-size="14" font-weight="700" fill="#eceff1">${gl(totals[i])}</text>` : ""}
+                ${showLab ? `<text x="${padL + i * bw + bw / 2}" y="${padT + H + 22}" text-anchor="middle" font-size="13" fill="#b0bec5">${esc(lab)}</text>` : ""}</g>`;
+            }).join("")}
+          </svg>
+          ${hv >= 0 && hv < n ? `<div class="tip" style="left:${Math.min(68, (hv / n) * 100 + 6)}%;top:24%">
+             <b>${esc(B.labels[hv])}</b>
+             ${top.filter((c) => c.g[hv] > 0).sort((a, b) => b.g[hv] - a.g[hv]).map((c) => `<div class="row" style="gap:6px;margin-top:4px"><span class="sw" style="width:10px;height:10px;background:${c.hex}"></span><span style="flex:1">${esc(c.name.replace(/^PLA (Matte|Basic) /, ""))}: ${fmt(c.g[hv])}</span></div>`).join("")}
+             <div style="margin-top:6px;border-top:1px solid var(--bf-line);padding-top:5px"><b>Total: ${fmt(totals[hv])}</b></div>
+           </div>` : ""}
+        </div>
+        <div class="legend">${top.filter((c) => c.g.some((v) => v > 0)).map((c) => `<span><i style="background:${c.hex}"></i>${esc(c.name.replace(/^(Bambu )?PLA (Matte|Basic) /, ""))}</span>`).join("")}</div>`;
+      return `<div class="dk">
+        <div class="pane">
+          <div class="row between wrap"><div class="ttl">Filament usage</div>
+            <div class="row wrap" style="gap:10px">
+              <div class="seg2">${["day", "week", "month", "year"].map((p) => `<button class="${this.ui.period === p ? "sel" : ""}" data-act="period" data-v="${p}">${p}</button>`).join("")}</div>
+              <div class="seg2">${[["g", "g"], ["kg", "kg"]].map(([u, l]) => `<button class="${(unit === u || (u === "g" && unit === "auto")) ? "sel" : ""}" data-act="unit" data-v="${u}" style="text-transform:none">${l}</button>`).join("")}</div>
+            </div></div>
+          ${chart}
+        </div>
+        <div class="pane">
+          <div class="ttl">Most used colours</div>
+          ${sumCol.length ? sumCol.slice(0, 6).map((c) => `<div class="lr2" ${c.key !== "other" && this.st("sensor.print_deck_used_" + c.key) ? `data-e="sensor.print_deck_used_${c.key}"` : ""}>
+              <span class="sq" style="background:${c.hex}"></span><span class="nm">${esc(c.name.replace(/^(Bambu )?PLA (Matte|Basic) /, ""))}</span>
+              <div class="bar"><i style="width:${(c.t / sumCol[0].t) * 100}%"></i></div><b>${gl(c.t)}</b><span class="pc">${(c.t / tot * 100).toFixed(1)}%</span></div>`).join("")
+            : `<div class="small muted" style="margin:10px 0">Counted from the next print.</div>`}
+          <div class="ttl" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--bf-line)">By printer</div>
+          ${Object.keys(byPrinter).length ? Object.entries(byPrinter).sort((a, b) => b[1] - a[1]).map(([p, g]) => `<div class="lr2 np">
+              <span class="nm">${esc(p)}</span><div class="bar"><i style="width:${(g / Math.max(...Object.values(byPrinter))) * 100}%"></i></div><b>${gl(g)}</b><span class="pc">${(g / ptot * 100).toFixed(1)}%</span></div>`).join("")
+            : `<div class="small muted" style="margin:10px 0">Nothing in the last 30 days.</div>`}
+        </div></div>`;
     }
     act(a, d) {
       if (a === "period") { this.ui.period = d.v; this.ui.hover = -1; }

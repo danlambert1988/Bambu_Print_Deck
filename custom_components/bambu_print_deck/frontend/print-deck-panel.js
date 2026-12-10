@@ -28,6 +28,33 @@ const ICON = {
   spool: "M12 2C6.5 2 2 4.24 2 7v10c0 2.76 4.5 5 10 5s10-2.24 10-5V7c0-2.76-4.5-5-10-5m0 2c4.42 0 8 1.79 8 3s-3.58 3-8 3-8-1.79-8-3 3.58-3 8-3",
   cog: "M12 15.5A3.5 3.5 0 0 1 8.5 12 3.5 3.5 0 0 1 12 8.5a3.5 3.5 0 0 1 3.5 3.5 3.5 3.5 0 0 1-3.5 3.5m7.43-2.53c.04-.32.07-.64.07-.97s-.03-.66-.07-1l2.11-1.63c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.39-.31-.61-.22l-2.49 1c-.52-.39-1.06-.73-1.69-.98l-.37-2.65A.506.506 0 0 0 14 2h-4c-.25 0-.46.18-.5.42l-.37 2.65c-.63.25-1.17.59-1.69.98l-2.49-1c-.22-.09-.49 0-.61.22l-2 3.46c-.13.22-.07.49.12.64L4.57 11c-.04.34-.07.67-.07 1s.03.65.07.97l-2.11 1.66c-.19.15-.25.42-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1.01c.52.4 1.06.74 1.69.99l.37 2.65c.04.24.25.42.5.42h4c.25 0 .46-.18.5-.42l.37-2.65c.63-.26 1.17-.59 1.69-.99l2.49 1.01c.22.08.49 0 .61-.22l2-3.46c.12-.22.07-.49-.12-.64z",
 };
+// Outline icons, drawn to match the concept art (thin strokes, rounded ends).
+const LINE = {
+  printer: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 8h16M8 8v9h8V8"/><path d="M11 12h2"/>',
+  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
+  rails: '<path d="M3 9h18M3 15h18"/><rect x="2" y="7" width="3" height="10" rx="1"/><rect x="19" y="7" width="3" height="10" rx="1"/><rect x="9" y="7.5" width="6" height="3" rx="1"/>',
+  nozzle: '<path d="M7 3h10v5H7zM8 8l1.5 7h5L16 8M10.5 15l1.5 4 1.5-4"/>',
+  tube: '<path d="M4 20c0-6 4-6 8-8s8-2 8-8"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/>',
+  filter: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v16M12 4v16M16 4v16M4 8h16M4 12h16M4 16h16"/>',
+  checkc: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16.5 9.5"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  drop: '<path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z"/>',
+  wrench: '<path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3l7.5-7.5"/><path d="M14.5 6.5L17 4l3 3-2.5 2.5"/>',
+  cartl: '<path d="M3 4h2.5l2.2 11h10.6L20.5 8H7"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+  chart: '<path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/>',
+  spoolz: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 10c0 1.7 3.6 3 8 3s8-1.3 8-3M4 14c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><rect x="8" y="6" width="8" height="3"/><path d="M8.5 13h1M12 13h0M15.5 13h0M8.5 16.5h0M12 16.5h0M15.5 16.5h0"/>',
+  fanl: '<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c-1-3.4 0-6.4 2.6-6.4 2.4 0 2.6 3.2-.9 6.9M13.6 12c3.4-1 6.4 0 6.4 2.6 0 2.4-3.2 2.6-6.9-.9M12 13.6c1 3.4 0 6.4-2.6 6.4-2.4 0-2.6-3.2.9-6.9M10.4 12c-3.4 1-6.4 0-6.4-2.6 0-2.4 3.2-2.6 6.9.9"/>',
+  bulbl: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.3 1 2.1h5c0-.8.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  lockl: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  refreshl: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',
+  cam2: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 6l1.5-2h5L16 6"/><circle cx="12" cy="12.5" r="3.5"/>',
+  cloudl: '<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>',
+};
+const CARE = { plate: ["sparkle", "Clean plate"], rails: ["rails", "Lubricate rails"], nozzle: ["nozzle", "Check nozzle"],
+               ams: ["tube", "AMS feeders"], filter: ["filter", "Carbon filter"] };
+const line = (k, s = 20, w = 1.7) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="flex:none" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${LINE[k]}</svg>`;
 const svg = (k, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="flex:none"><path fill="currentColor" d="${ICON[k]}"/></svg>`;
 
 const CSS = `
@@ -39,24 +66,25 @@ const CSS = `
     --card-background-color: #0d171a; --ha-card-background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
     --ha-card-border-radius: 22px; --ha-card-border-color: rgba(255,255,255,.08); --ha-card-border-width: 1px; --ha-card-box-shadow: none;
     --divider-color: rgba(255,255,255,.08); --mdc-theme-primary: #4db6ac; }
-  .top { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 18px; padding: 0 22px; height: 64px;
+  .top { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 18px; padding: 0 26px; height: 74px;
          background: rgba(5,8,11,.72); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255,255,255,.06); }
-  .brand { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; letter-spacing: .3px; white-space: nowrap; }
-  .brand img { width: 34px; height: 34px; }
-  .tabs { display: flex; gap: 6px; margin-left: 24px; height: 100%; overflow-x: auto; }
-  .tab { border: 0; background: none; color: #90a4ae; font: inherit; font-size: 14px; letter-spacing: 2.5px; text-transform: uppercase;
-         padding: 0 16px; cursor: pointer; border-bottom: 3px solid transparent; height: 100%; white-space: nowrap; transition: color .2s; }
+  .brand { display: flex; align-items: center; gap: 14px; font-size: 28px; font-weight: 700; letter-spacing: .3px; white-space: nowrap; }
+  .brand img { width: 42px; height: 42px; }
+  .tabs { display: flex; gap: 10px; margin-left: 44px; height: 100%; overflow-x: auto; }
+  .tab { border: 0; background: none; color: #90a4ae; font: inherit; font-size: 16px; letter-spacing: 3px; text-transform: uppercase;
+         padding: 0 20px; cursor: pointer; border-bottom: 3px solid transparent; height: 100%; white-space: nowrap; transition: color .2s; }
   .tab:hover { color: #eceff1; }
   .tab.sel { color: #4db6ac; border-bottom-color: #4db6ac; font-weight: 600; }
   main { padding: 18px 22px 40px; max-width: 2000px; margin: 0 auto; box-sizing: border-box; }
   .card { background: var(--pd-card-bg); border: 1px solid rgba(255,255,255,.08); border-radius: 22px; padding: 16px 18px; box-sizing: border-box; }
   .lab { color: #90a4ae; font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; }
-  .h { color: #cfd8dc; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; font-weight: 600; margin: 0 0 12px; }
+  .h { color: #eceff1; font-size: 15px; letter-spacing: 4px; text-transform: uppercase; font-weight: 600; margin: 0 0 12px; }
   .muted { color: #90a4ae; } .small { font-size: 12px; }
   .row { display: flex; align-items: center; gap: 10px; } .between { justify-content: space-between; } .wrap { flex-wrap: wrap; }
   .tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-  .tile { cursor: pointer; padding: 14px 18px; }
-  .tile .v { font-size: 30px; font-weight: 700; margin-top: 6px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile { cursor: pointer; padding: 18px 22px; }
+  .tile .lab { font-size: 12.5px; letter-spacing: 3.5px; }
+  .tile .v { font-size: 34px; font-weight: 700; margin-top: 6px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tile .s { font-size: 12px; color: #90a4ae; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .printers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; align-items: start; }
   @media (max-width: 1500px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -97,6 +125,22 @@ const CSS = `
   .cc .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .cc .nm { font-size: 20px; font-weight: 700; }
   .cc .grp { margin-top: 12px; }
+  .chd { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+  .pico { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: #cfd8dc;
+          background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(0,0,0,.25)); border: 1px solid rgba(255,255,255,.1); }
+  .chd .who { min-width: 0; } .chd .nm { font-size: 21px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chd .pill { display: inline-flex; margin-top: 4px; }
+  .chd .cl { color: #b0bec5; align-self: start; }
+  .pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; align-self: center; }
+  .pill.dot { display: inline-flex; align-items: center; }
+  .tg { display: flex; align-items: center; gap: 5px; padding: 7px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03);
+        cursor: pointer; font-size: 9.5px; letter-spacing: .4px; text-transform: uppercase; color: #cfd8dc; min-width: 0; }
+  .tg span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tg.dis { opacity: .4; cursor: default; }
+  .sw.sm { width: 30px; height: 17px; } .sw.sm::after { width: 11px; height: 11px; } .sw.sm.on::after { left: 16px; }
+  .btn .sq { width: 11px; height: 11px; border-radius: 2px; background: #ff5252; flex: none; }
+  .btn.danger { color: #fff; }
+  .cc .btn { font-size: 10.5px; letter-spacing: .6px; text-transform: uppercase; justify-content: center; white-space: nowrap; padding: 9px 8px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; overflow: hidden; }
   .seg button { border: 0; background: transparent; color: #90a4ae; font: inherit; font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
@@ -120,34 +164,39 @@ const CSS = `
   .chip { border: 1px solid rgba(255,255,255,.12); background: transparent; color: #90a4ae; border-radius: 999px; padding: 4px 12px; font: inherit;
           font-size: 11px; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; }
   .chip.sel { color: #fff; border-color: #4db6ac; background: rgba(77,182,172,.2); }
-  .task { display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 1.2fr) 74px 64px; gap: 12px; align-items: center;
-          padding: 10px 12px; border: 1px solid rgba(255,255,255,.07); background: rgba(0,0,0,.15); border-radius: 14px; margin-top: 8px; font-size: 13px; }
-  .task .bar { height: 7px; }
+  .task { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(80px, 1.2fr) 80px 66px; gap: 12px; align-items: center;
+          padding: 11px 14px; border: 1px solid rgba(255,255,255,.07); background: rgba(0,0,0,.15); border-radius: 14px; margin-top: 8px; font-size: 13px; }
+  .task .bar { height: 7px; } .task .ti { color: #cfd8dc; display: grid; } .task .tn { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar { height: 5px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
   .bar > i { display: block; height: 100%; border-radius: 4px; transition: width .8s; }
   .autos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   @media (max-width: 700px) { .autos { grid-template-columns: 1fr; } }
-  .auto { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px;
+  .auto .ai { color: #cfd8dc; display: grid; place-items: center; }
+  .auto { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 11px 16px;
           border: 1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.15); border-radius: 14px; }
   .auto ha-icon { --mdc-icon-size: 24px; color: #cfd8dc; }
   .auto b { font-size: 14px; } .auto .d { font-size: 12px; color: #90a4ae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .auto .m { font-size: 10px; color: #607d8b; margin-top: 2px; }
   /* filament */
-  .ftop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-  .fmain { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-  @media (max-width: 1250px) { .ftop { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fmain { grid-template-columns: 1fr; } }
+  .ftop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2.1fr); gap: 14px; margin-bottom: 16px; align-items: stretch; }
+  .ftile .fv { font-size: 40px; font-weight: 700; line-height: 1; white-space: nowrap; }
+  .shopcard { padding: 14px 18px; } .shopl { margin-top: 6px; max-height: 128px; overflow-y: auto; }
+  .btn.buy { background: rgba(38,166,154,.9); border-color: #4db6ac; color: #fff; text-transform: none; letter-spacing: 0; font-size: 13px; padding: 6px 12px; }
+  .roll .cnt { display: inline-flex; align-items: center; gap: 3px; color: #cfd8dc; font-size: 14px; margin-right: 6px; }
+  .fmain { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.04fr); gap: 14px; align-items: start; }
+  @media (max-width: 1250px) { .ftop { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ftop .shopcard { grid-column: 1 / -1; } .fmain { grid-template-columns: 1fr; } }
   .shoprow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.06); }
   .shoprow:first-of-type { border-top: 0; }
   .shoprow .t { font-weight: 600; font-size: 14px; } .shoprow .s { font-size: 12px; color: #90a4ae; }
   .ball { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); flex: none;
           background-image: radial-gradient(circle at 35% 30%, rgba(255,255,255,.35), transparent 45%), repeating-radial-gradient(circle, rgba(0,0,0,.08) 0 1px, transparent 1px 3px); }
-  .ball.big { width: 40px; height: 40px; }
+  .ball.big { width: 46px; height: 46px; box-shadow: inset 0 -4px 8px rgba(0,0,0,.35); }
   .grp { margin-top: 4px; }
   .grp h4 { margin: 16px 0 4px; color: #cfd8dc; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; }
   .grp:first-child h4 { margin-top: 0; }
-  .srow { display: grid; grid-template-columns: 44px minmax(0, 1.4fr) minmax(0, 1fr) 150px minmax(130px, 1fr) 100px; gap: 12px; align-items: center;
+  .srow { display: grid; grid-template-columns: 50px minmax(0, 1.3fr) minmax(0, 1fr) 150px minmax(130px, 1fr) 110px; gap: 12px; align-items: center;
           padding: 9px 4px; border-top: 1px solid rgba(255,255,255,.06); }
-  .srow .nm { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .srow .nm { font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .srow .code { font-size: 12px; color: #90a4ae; }
   .where { display: flex; gap: 4px; flex-wrap: wrap; }
   .tag { font-size: 10px; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: #b0bec5; white-space: nowrap; letter-spacing: .5px; }
@@ -158,12 +207,16 @@ const CSS = `
   .roll b { min-width: 16px; text-align: center; }
   .fp { font-size: 10px; letter-spacing: 1px; color: #90a4ae; white-space: nowrap; display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; margin: 2px 0; }
   .tot { text-align: right; } .tot b { font-size: 17px; display: block; } .tot span { font-size: 11px; color: #90a4ae; } .tot span.red { color: #ff5252; }
-  .pr { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; border: 1px solid rgba(255,255,255,.07);
+  .pr { display: grid; grid-template-columns: 50px 74px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; border: 1px solid rgba(255,255,255,.07);
         background: rgba(0,0,0,.15); border-radius: 16px; margin-top: 10px; }
-  .pr .who b { display: block; font-size: 17px; }
+  .pr .who b { display: block; font-size: 18px; }
+  .pr .who { border-right: 1px solid rgba(255,255,255,.08); padding-right: 8px; }
+  .amsc { display: inline-block; font-size: 11px; padding: 2px 6px; margin: 4px 0; border-radius: 6px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); color: #b0bec5; }
+  .pr .who .small { display: block; }
+  .rws { display: grid; gap: 10px; }
   .rings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .ring { text-align: center; font-size: 11px; color: #cfd8dc; cursor: pointer; }
-  .ring svg { width: 100%; max-width: 54px; height: auto; display: block; margin: 0 auto 2px; }
+  .ring { text-align: center; font-size: 13px; color: #cfd8dc; cursor: pointer; }
+  .ring svg { width: 100%; max-width: 62px; height: auto; display: block; margin: 0 auto 2px; }
   .ring.use svg { filter: drop-shadow(0 0 6px rgba(255,23,68,.9)); }
   .addbox { display: grid; grid-template-columns: 1.3fr 1.3fr .6fr .7fr auto; gap: 8px; align-items: end; padding: 12px; border-radius: 14px; background: rgba(0,0,0,.2); margin-bottom: 10px; }
   .addbox label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #90a4ae; display: block; margin-bottom: 3px; }
@@ -177,7 +230,12 @@ const CSS = `
   .succ .rs b { font-size: 13px; letter-spacing: 1px; display: block; margin-bottom: 6px; }
   .sbot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; margin-top: 14px; align-items: start; }
   @media (max-width: 1250px) { .sbot { grid-template-columns: 1fr; } }
-  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .ctile .cv { font-size: 44px; font-weight: 700; margin-top: 6px; line-height: 1.1; }
+  .ctile .cic { color: #4db6ac; }
+  .hleg { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; font-size: 11.5px; letter-spacing: .5px; text-transform: uppercase; color: #cfd8dc; margin: 4px 0 6px; }
+  .hleg i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
   .shot { border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.2); }
   .shot .img { position: relative; aspect-ratio: 4 / 3; background: #0b1215 center / cover no-repeat; display: grid; place-items: center; color: #37474f; }
   .shot .img.cv { background: radial-gradient(circle at 50% 40%, #22383d, #0b1215 75%); }
@@ -326,14 +384,14 @@ class PrintDeckPanel extends HTMLElement {
     const today = num(this.val("sensor.print_deck_used_today"));
     const stock = num(this.val(this.summary()));
     const low = (A.reorder || []).length;
-    const tile = (l, v, s, e, extra = "") => `<div class="card tile" ${e ? `data-e="${e}"` : ""} ${extra}><div class="lab">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+    const tile = (l, v, s, e, extra = "") => `<div class="card tile" title="${esc(String(s).replace(/<[^>]+>/g, ""))}" ${e ? `data-e="${e}"` : ""} ${extra}><div class="lab">${l}</div><div class="v">${v}</div></div>`;
     return `<div class="tiles">
-        ${tile("Printing", `${printing.length}<span class="muted" style="font-size:20px">/${ps.length}</span>`, ps.filter((p) => this.val(this.one(p, "binary_sensor", "online")) === "off").length ? "some offline" : "all online")}
-        ${tile("Next to finish", next ? `${fmtH(next.h)} <span style="font-size:18px">${esc(next.p.name)}</span>` : "–", next ? "then the plate's ready" : "nothing printing", next ? `sensor.${next.p.prefix}_remaining_time` : "")}
+        ${tile("Printing", `${printing.length}/${ps.length}`, ps.filter((p) => this.val(this.one(p, "binary_sensor", "online")) === "off").length ? "some offline" : "all online")}
+        ${tile("Next to finish", next ? `${fmtH(next.h)} ${esc(next.p.name)}` : "–", next ? "then the plate's ready" : "nothing printing", next ? `sensor.${next.p.prefix}_remaining_time` : "")}
         ${tile("Used today", kg(today), "all printers", "sensor.print_deck_used_today")}
         ${tile("Filament in stock", (stock / 1000).toFixed(1) + " kg", `${(A.full_rolls || 0) + (A.full_spools || 0)} full · ${A.part_rolls || 0} part rolls`, this.summary())}
         ${tile("Cost 30 days", this.money(((A.costs || {}).month || {}).total), "filament + electricity", "sensor.print_deck_cost_month")}
-        ${tile("Running low", `<span style="color:${low ? "#ff5252" : "inherit"}">${low}</span>`, low ? "on the shopping list" : "nothing to buy", "", `data-tab-go="filament"`)}
+        ${tile("Running low", `${low}`, low ? "on the shopping list" : "nothing to buy", "", `data-tab-go="filament"`)}
       </div>
       <div class="printers">${ps.map((p) => this.slot("p-" + p.prefix, { type: "custom:print-deck-printer", printer: p.prefix, name: p.name })).join("")}</div>`;
   }
@@ -345,14 +403,14 @@ class PrintDeckPanel extends HTMLElement {
     const fume = this.deck.fume, power = this.deck.power;
     const fOn = fume && this.val(fume) === "on", pOn = power && this.val(power) === "on";
     const busy = this.anyPrinting();
-    const wk = (act, on, icon, title, sub, dis, extra = "") => `<div class="wk ${on ? "on" : ""} ${dis ? "dis" : ""}" data-act="${act}" ${extra}>${svg(icon, 26)}
+    const wk = (act, on, icon, title, sub, dis, extra = "") => `<div class="wk ${on ? "on" : ""} ${dis ? "dis" : ""}" data-act="${act}" ${extra}>${line({ bulb: "bulbl", fan: "fanl", lock: "lockl", refresh: "refreshl" }[icon] || icon, 30, 1.5)}
         <div class="grow"><b>${title}</b>${sub ? `<span>${sub}</span>` : ""}</div>${act === "refresh" ? "" : `<div class="sw ${on ? "on" : ""} ${dis ? "dis" : ""}"></div>`}</div>`;
     const armedPower = this.armed === "power";
     return `<div class="card" style="margin-bottom:14px"><div class="h">Workshop</div><div class="shop">
-        ${wk("lights", anyOn, "bulb", anyOn ? "Lights on" : "All lights", anyOn ? "tap to switch all off" : "tap to switch all on")}
-        ${fume ? wk("fume", fOn, "fan", "Fume extractor", fOn ? "running" : "off", false, `data-id="${fume}"`) : wk("settings", false, "fan", "Fume extractor", "pick it in settings")}
-        ${power ? wk("power", pOn, busy ? "lock" : "power", "Printers power", busy ? "locked while printing" : armedPower ? "tap again to confirm" : pOn ? "on" : "off", busy && pOn, `data-id="${power}"`) : wk("settings", false, "power", "Printers power", "pick the switch in settings")}
-        ${wk("refresh", false, "refresh", "Refresh all", "ask every printer for an update")}
+        ${wk("lights", anyOn, "bulb", "All lights on", "")}
+        ${fume ? wk("fume", fOn, "fan", "Fume extractor", "", false, `data-id="${fume}"`) : wk("settings", false, "fan", "Fume extractor", "pick it in settings")}
+        ${power ? wk("power", pOn, "lock", "Printers power", busy ? "locked while printing" : armedPower ? "tap again to confirm" : "locked while printing", busy && pOn, `data-id="${power}"`) : wk("settings", false, "lock", "Printers power", "pick the switch in settings")}
+        ${wk("refresh", false, "refresh", "Refresh all", "")}
       </div></div>
       <div class="printers">${ps.map((p) => this.printerControls(p)).join("")}</div>
       <div class="lower">${this.careHtml()}${this.autosHtml()}</div>`;
@@ -371,38 +429,41 @@ class PrintDeckPanel extends HTMLElement {
     const S = (k) => this.val(`sensor.${p.prefix}_${k}`);
     const bad = (x) => x === "" || x === "unknown" || x === "unavailable";
     const armed = this.armed === "stop:" + p.prefix;
-    const tog = (e, icon, lbl) => { if (!e) return ""; const on = this.val(e.id) === "on"; const un = this.val(e.id) === "unavailable";
-      return `<button class="btn ${on ? "on" : ""}" data-act="toggle" data-id="${e.id}" ${un ? "disabled" : ""}>${svg(icon, 15)}${lbl}</button>`; };
+    const tog = (e, icon, lbl) => { if (!e) return `<div class="tg dis">${line(icon, 15)}<span>${lbl}</span><i class="sw sm dis"></i></div>`; const on = this.val(e.id) === "on"; const un = this.val(e.id) === "unavailable";
+      return `<div class="tg ${un ? "dis" : ""}" data-act="toggle" data-id="${e.id}">${line(icon, 15)}<span>${lbl}</span><i class="sw sm ${on ? "on" : ""}"></i></div>`; };
     const sp = speed && this.st(speed.id);
     const wifi = num(S("wi_fi_signal"), NaN);
     const hrs = num(S("total_usage"), NaN);
     const fw = this.val(this.one(p, "binary_sensor", "firmware")) === "on";
     const door = this.val(this.one(p, "binary_sensor", "door")) === "on";
     const cell = (l, v, e, c = "") => `<div ${e ? `data-e="${e}"` : ""}><div class="lab">${l}</div><b style="${c}">${v}</b></div>`;
+    const U = (x) => String(x).toUpperCase();
     const fanRows = fans.map((e) => { const s = this.st(e.id) || { state: "off", attributes: {} }; const pc = s.state === "on" ? (s.attributes.percentage ?? 100) : 0;
-      return `<div class="fan"><span data-e="${e.id}" class="row" style="gap:5px"><span class="${pc ? "go" : ""}" style="--sp:${pc ? Math.max(.25, 1.6 - pc / 70) : 1}s">${svg("fan", 14)}</span>${/cool/i.test(e.id) ? "Part" : /aux/i.test(e.id) ? "Aux" : /chamber/i.test(e.id) ? "Chamber" : esc(titleCase((e.key || "").replace(/_?fan$/, "")))}</span>
-        <input type="range" min="0" max="100" step="10" value="${pc}" data-act="fan" data-id="${e.id}" ${s.state === "unavailable" ? "disabled" : ""}><b style="text-align:right">${pc}%</b></div>`; }).join("");
+      return `<div class="fan"><span data-e="${e.id}" class="row" style="gap:6px"><span class="${pc ? "go" : ""}" style="--sp:${pc ? Math.max(.25, 1.6 - pc / 70) : 1}s">${line("fanl", 15, 1.5)}</span>${/cool/i.test(e.id) ? "Part" : /aux/i.test(e.id) ? "Aux" : /chamber/i.test(e.id) ? "Chamber" : esc(titleCase((e.key || "").replace(/_?fan$/, "")))}</span>
+        <input type="range" min="0" max="100" step="10" value="${pc}" data-act="fan" data-id="${e.id}" ${s.state === "unavailable" ? "disabled" : ""}><b style="text-align:right">${pc} %</b></div>`; }).join("");
     return `<div class="card cc">
-      <div class="hd"><div class="nm">${esc(p.name)}</div><span class="pill ${this.pillCls(status)}" data-e="sensor.${p.prefix}_print_status">${esc(this.label(status))}</span></div>
+      <div class="chd"><span class="pico">${line("printer", 30, 1.4)}</span><div class="who"><div class="nm">${esc(p.name)}</div>
+          <span class="pill dot ${!(pause || stop) ? "" : this.pillCls(status)}" data-e="sensor.${p.prefix}_print_status">${esc(!(pause || stop) && !printing ? "View only" : this.label(status))}</span></div>
+        <span class="cl" title="${esc(titleCase(S("mqtt_connection_mode")) || "")}">${line("cloudl", 20, 1.5)}</span></div>
       <div class="grp two">
         ${paused && resume ? `<button class="btn on" data-act="press" data-id="${resume.id}">${svg("play", 14)}Resume</button>`
-          : `<button class="btn" data-act="press" data-id="${pause ? pause.id : ""}" ${pause && status === "running" ? "" : "disabled"}>${svg("pause", 14)}Pause</button>`}
-        <button class="btn danger ${armed ? "armed" : ""}" data-act="stop" data-id="${stop ? stop.id : ""}" data-p="${p.prefix}" ${stop && printing ? "" : "disabled"}>${svg("stop", 14)}${armed ? "Tap again" : "Stop"}</button>
+          : `<button class="btn" data-act="press" data-id="${pause ? pause.id : ""}" ${pause && status === "running" ? "" : "disabled"}>${svg("pause", 14)}Pause print</button>`}
+        <button class="btn danger ${armed ? "armed" : ""}" data-act="stop" data-id="${stop ? stop.id : ""}" data-p="${p.prefix}" ${stop && printing ? "" : "disabled"}><span class="sq"></span>${armed ? "Tap again" : "Stop print"}</button>
       </div>
-      <div class="grp two">${tog(light, "bulb", "Light")}${tog(camSw, "cam", "Camera")}</div>
+      <div class="grp two">${tog(light, "bulbl", "Chamber light")}${tog(camSw, "cam2", "Camera")}</div>
       ${sp ? `<div class="grp"><div class="seg">${(sp.attributes.options || []).map((o) => `<button class="${sp.state === o ? "sel" : ""}" data-act="select" data-id="${speed.id}" data-v="${esc(o)}" ${sp.state === "unavailable" ? "disabled" : ""}>${esc(titleCase(o))}</button>`).join("")}</div></div>` : ""}
       ${fanRows ? `<div class="grp">${fanRows}</div>` : ""}
       <div class="info">
-        ${cell("Speed", bad(S("speed_profile")) ? "–" : esc(titleCase(S("speed_profile"))), `sensor.${p.prefix}_speed_profile`)}
+        ${cell("Speed", bad(S("speed_profile")) ? "–" : esc(U(titleCase(S("speed_profile")))), `sensor.${p.prefix}_speed_profile`)}
         ${cell("Wi-Fi", isNaN(wifi) ? "–" : wifi + " dBm", `sensor.${p.prefix}_wi_fi_signal`, isNaN(wifi) ? "" : `color:${wifi > -60 ? "#4db6ac" : wifi > -72 ? "#ffb74d" : "#ff5252"}`)}
         ${cell("Print hours", isNaN(hrs) ? "–" : Math.round(hrs).toLocaleString() + " h", `sensor.${p.prefix}_total_usage`)}
-        ${cell("Nozzle", bad(S("nozzle_size")) ? "–" : esc(S("nozzle_size") + " mm " + (bad(S("nozzle_type")) ? "" : titleCase(S("nozzle_type")).toLowerCase())), `sensor.${p.prefix}_nozzle_type`)}
-        ${cell("Connection", bad(S("mqtt_connection_mode")) ? "–" : esc(titleCase(S("mqtt_connection_mode"))), `sensor.${p.prefix}_mqtt_connection_mode`)}
-        ${cell("Firmware", fw ? "Update ready" : "Up to date", this.one(p, "binary_sensor", "firmware"), fw ? "color:#ffb74d" : "")}
-        ${cell("Door", door ? "Open" : "Closed", this.one(p, "binary_sensor", "door"), door ? "color:#ffb74d" : "")}
-        ${cell("Airduct", bad(S("airduct_mode")) ? "–" : esc(titleCase(S("airduct_mode"))), `sensor.${p.prefix}_airduct_mode`)}
+        ${cell("Nozzle", bad(S("nozzle_size")) ? "–" : esc(S("nozzle_size") + " mm " + (bad(S("nozzle_type")) ? "" : titleCase(S("nozzle_type")).toLowerCase().replace(" steel", "").replace("stainless", "stainless"))), `sensor.${p.prefix}_nozzle_type`)}
+        ${cell("Connection", bad(S("mqtt_connection_mode")) ? "–" : esc(/local/i.test(S("mqtt_connection_mode")) ? "LAN" : U(titleCase(S("mqtt_connection_mode")))), `sensor.${p.prefix}_mqtt_connection_mode`)}
+        ${cell("Firmware", fw ? "UPDATE READY" : "UP TO DATE", this.one(p, "binary_sensor", "firmware"), fw ? "color:#ffb74d" : "")}
+        ${cell("Door", door ? "OPEN" : "CLOSED", this.one(p, "binary_sensor", "door"), door ? "color:#ffb74d" : "")}
+        ${cell("Airduct", bad(S("airduct_mode")) ? "–" : esc(U(titleCase(S("airduct_mode")))), `sensor.${p.prefix}_airduct_mode`)}
       </div>
-      ${!(pause || stop) ? `<div class="note" title="This printer's firmware only accepts commands signed by Bambu's own apps. ha-bambulab gives full control when the printer is in LAN-only Developer Mode.">${svg("cloud", 14)}View only from Home Assistant: light and camera. Pause, stop, speed and fans need the printer's Developer Mode.</div>` : blocked ? `<div class="note">${svg("cloud", 14)}The printer is refusing some commands from Home Assistant</div>` : ""}
+      ${!(pause || stop) ? `<div class="note" title="This printer's firmware only accepts commands signed by Bambu's own apps. ha-bambulab gives full control when the printer is in LAN-only Developer Mode.">${line("cloudl", 15, 1.5)}View only: light and camera. Pause, stop, speed and fans need Developer Mode.</div>` : blocked ? `<div class="note">${svg("cloud", 14)}The printer is refusing some commands from Home Assistant</div>` : ""}
     </div>`;
   }
   careHtml() {
@@ -416,27 +477,30 @@ class PrintDeckPanel extends HTMLElement {
     return `<div class="card"><div class="row between"><div class="h" style="margin:0">Care</div><span class="small muted">${hrs !== undefined ? Math.round(hrs) + " h on the printer's counter" : ""}</span></div>
       <div class="chips" style="margin-top:12px">${ps.map((p) => { const due = (M[p.name] || []).filter((t) => t.due).length;
         return `<button class="chip ${p === sel ? "sel" : ""}" data-act="care" data-p="${esc(p.name)}">${esc(p.name)}${due ? ` · <span style="color:#ffb74d">${due} due</span>` : ""}</button>`; }).join("")}</div>
-      ${tasks.length ? tasks.map((t) => `<div class="task"><span>${esc(t.name.replace(/^Clean and lubricate /, "Lubricate ").replace(/^Check the /, "Check ").replace(/ for wear and clogs/, "").replace(/^Replace the /, "Replace "))}</span>
+      ${tasks.length ? tasks.map((t) => `<div class="task"><span class="ti">${line(CARE[t.key] ? CARE[t.key][0] : "wrench", 22, 1.5)}</span><span class="tn" title="${esc(t.name)}">${esc(CARE[t.key] ? CARE[t.key][1] : t.name)}</span>
         <div class="bar"><i style="width:${Math.max(2, t.pct)}%;background:${t.due ? "#ff5252" : t.pct >= 80 ? "#ffb74d" : "#4db6ac"}"></i></div>
-        <span class="small" style="text-align:right">${Math.round(t.since_h)} / ${t.every_h} h</span>
-        <button class="btn" style="padding:6px 8px" data-act="maint" data-p="${esc(sel.name)}" data-t="${t.key}">Done</button></div>`).join("")
+        <span style="text-align:right">${Math.round(t.since_h)} / ${t.every_h} h</span>
+        <button class="btn" style="padding:7px 10px" data-act="maint" data-p="${esc(sel.name)}" data-t="${t.key}">Done</button></div>`).join("")
         : `<div class="small muted">Counting starts from this printer's next print.</div>`}
       ${fresh ? `<div class="small muted" style="margin-top:10px">Counting from today. Did you service something recently? Leave it; if a job is overdue, it'll tell you as the hours add up.</div>` : ""}
     </div>`;
   }
   autosHtml() {
     const b = this.builtins(), o = this.autos();
-    const row = (id, title, desc, meta, on, icon) => `<div class="auto"><ha-icon icon="${icon || "mdi:robot-outline"}"></ha-icon>
-      <div style="min-width:0"><b>${esc(title)}</b><div class="d">${esc(desc)}</div><div class="m">${meta}</div></div>
+    const AI = { finished: "checkc", failed: "bell", first_layer: "layers", spool_low: "spoolz", humidity: "drop", maintenance: "wrench",
+                 reorder: "cartl", weekly: "chart", fume: "fanl", lights: "bulbl" };
+    const ico = (id) => { const k = Object.keys(AI).find((k) => id.endsWith("_" + k)); return k ? line(AI[k], 26, 1.4) : line("checkc", 26, 1.4); };
+    const row = (id, title, desc, meta, on) => `<div class="auto" title="${esc(meta)}"><span class="ai">${ico(id)}</span>
+      <div style="min-width:0"><b>${esc(title)}</b><div class="d">${esc(desc)}</div></div>
       <div class="sw ${on ? "on" : ""}" data-act="toggle" data-id="${id}"></div></div>`;
     return `<div class="card"><div class="row between"><div class="h" style="margin:0">Automations</div>
         <button class="btn" data-act="settings">${svg("cog", 14)}Settings</button></div>
       <div class="autos" style="margin-top:12px">
         ${b.map((id) => { const s = this.st(id); const A = s.attributes;
           return row(id, A.friendly_name.replace(/^Bambu Print Deck /, ""), A.needs_setup ? "Pick your extractor in Settings first" : A.description,
-            `Last ran: ${ago(A.last_ran)}${A.notifies ? " · " + esc(A.notifies.map((n) => n.replace(/^mobile_app_/, "").replace(/_/g, " ")).join(", ")) : ""}`, s.state === "on", A.icon); }).join("")}
+            `Last ran: ${ago(A.last_ran)}${A.notifies ? " · " + A.notifies.map((n) => n.replace(/^mobile_app_/, "").replace(/_/g, " ")).join(", ") : ""}`, s.state === "on"); }).join("")}
         ${o.map((id) => { const s = this.st(id);
-          return row(id, s.attributes.friendly_name || id, "Your automation", `Last ran: ${ago(s.attributes.last_triggered)}`, s.state === "on", "mdi:robot"); }).join("")}
+          return row(id, s.attributes.friendly_name || id, "Your automation", `Last ran: ${ago(s.attributes.last_triggered)}`, s.state === "on"); }).join("")}
       </div></div>`;
   }
   // ---------------------------------------------------------------- FILAMENT
@@ -446,15 +510,22 @@ class PrintDeckPanel extends HTMLElement {
     const reorder = new Set(A.reorder || []);
     const shop = rows.filter((r) => reorder.has(r.key));
     const full = (A.full_rolls || 0) + (A.full_spools || 0);
-    const tile = (l, ic, v, s) => `<div class="card"><div class="lab">${l}</div><div class="row" style="margin-top:8px;gap:12px"><span style="color:#4db6ac">${svg(ic, 30)}</span><span style="font-size:34px;font-weight:700">${v}</span></div>${s ? `<div class="small muted" style="margin-top:6px">${s}</div>` : ""}</div>`;
+    const tile = (l, ic, v, s, col = "#4db6ac") => `<div class="card ftile"><div class="lab">${l}</div><div class="row" style="margin-top:10px;gap:12px"><span style="color:${col}">${line(ic, 36, 2)}</span><span class="fv">${v}</span></div>${s ? `<div class="small muted" style="margin-top:6px">${s}</div>` : ""}</div>`;
     const groups = [];
     rows.forEach((r) => { const g = groups[groups.length - 1]; if (!g || g.m !== r.material) groups.push({ m: r.material, rows: [r] }); else g.rows.push(r); });
     const sm = A.spoolman;
+    const shopHtml = `<div class="card shopcard"><div class="row between"><div class="h" style="margin:0">Shopping list</div>${sm ? `<span class="pill ${sm.ok ? "on" : "bad"}" data-act="sync">Spoolman ${sm.ok ? "· " + sm.linked : "offline"}</span>` : ""}</div>
+          <div class="shopl">${shop.length ? shop.map((r) => `<div class="shoprow"><span class="ball" style="background-color:${r.hex}"></span>
+            <div style="min-width:0"><div class="t">${esc(r.material.replace("Bambu ", ""))} ${esc(r.colour)}</div>
+            <div class="s">${r.days_left == null ? (r.stock_g ? r.stock_g + " g left" : "empty") : "runs out in about " + r.days_left + " days · " + r.stock_g + " g left"}</div></div>
+            <button class="btn buy" data-act="ordered" data-k="${r.key}">${line("cartl", 16, 1.8)}Ordered</button></div>`).join("")
+            : `<div class="small muted" style="padding:10px 0">Nothing to buy right now.</div>`}</div></div>`;
     return `<div class="ftop">
-        ${tile("In stock", "spool", (num(this.val(this.summary())) / 1000).toFixed(1) + '<span style="font-size:20px"> kg</span>', "")}
-        ${tile("Full rolls", "spool", full, `${A.full_rolls || 0} unopened · ${A.full_spools || 0} loaded`)}
-        ${tile("Part rolls", "spool", A.part_rolls || 0, A.empty_spools ? `${A.empty_spools} empty spool${A.empty_spools > 1 ? "s" : ""} still loaded` : "in AMS or on the shelf")}
-        ${tile("Used 30 days", "spool", kg(num(this.val("sensor.print_deck_used_month"))), "")}
+        ${tile("In stock", "spoolz", (num(this.val(this.summary())) / 1000).toFixed(1) + '<span style="font-size:24px"> kg</span>', "")}
+        ${tile("Full rolls", "spoolz", full, `${A.full_rolls || 0} unopened · ${A.full_spools || 0} loaded`)}
+        ${tile("Part rolls", "spoolz", A.part_rolls || 0, A.empty_spools ? `${A.empty_spools} empty spool${A.empty_spools > 1 ? "s" : ""} still loaded` : "")}
+        ${tile("Used 30 days", "chart", kg(num(this.val("sensor.print_deck_used_month"))).replace(/ (k?g)$/, '<span style="font-size:24px"> $1</span>'), "", "#ffb74d")}
+        ${shopHtml}
       </div>
       <div class="fmain">
         <div class="card"><div class="row between" style="margin-bottom:6px"><span></span><button class="btn" data-act="addtoggle">${this.ui.add ? "Close" : "+ Add filament"}</button></div>
@@ -462,16 +533,7 @@ class PrintDeckPanel extends HTMLElement {
           ${groups.length ? groups.map((g) => `<div class="grp"><h4>${esc(g.m || "Other")}</h4>${g.rows.map((r) => this.stockRow(r, reorder.has(r.key))).join("")}</div>`).join("")
             : `<div class="empty">No filament yet. Spools in your AMS appear here on their own; add unopened rolls with + Add filament.</div>`}
         </div>
-        <div style="display:flex;flex-direction:column;gap:14px">
-        <div class="card shopcard"><div class="row between"><div class="h" style="margin:0">Shopping list</div>${sm ? `<span class="pill ${sm.ok ? "on" : "bad"}" data-act="sync">Spoolman ${sm.ok ? "· " + sm.linked : "offline"}</span>` : ""}</div>
-          <div style="margin-top:8px">${shop.length ? shop.slice(0, 4).map((r) => `<div class="shoprow"><span class="ball" style="background-color:${r.hex}"></span>
-            <div style="min-width:0"><div class="t">${esc(r.material.replace("Bambu ", ""))} ${esc(r.colour)}</div>
-            <div class="s">${r.days_left == null ? (r.stock_g ? r.stock_g + " g left" : "empty") : "runs out in about " + r.days_left + " days · " + r.stock_g + " g left"}</div></div>
-            <button class="btn on" data-act="ordered" data-k="${r.key}">${svg("cart", 14)}Ordered</button></div>`).join("") + (shop.length > 4 ? `<div class="small muted">+${shop.length - 4} more in your to-do list</div>` : "")
-            : `<div class="small muted" style="padding:10px 0">Nothing to buy. Colours appear here when they're under 250 g or will run out within your reorder window.</div>`}</div></div>
-
-          <div class="card"><div class="h">Spools by printer</div>${this.deck.printers.map((p) => this.ringsHtml(p)).join("")}</div>
-        </div>
+        <div class="card"><div class="h">Spools by printer</div>${this.deck.printers.map((p) => this.ringsHtml(p)).join("")}</div>
       </div>`;
   }
   stockRow(r, low) {
@@ -481,10 +543,10 @@ class PrintDeckPanel extends HTMLElement {
       <span class="ball big" style="background-color:${r.hex}"></span>
       <div style="min-width:0" ${this.st("sensor.print_deck_used_" + r.key) ? `data-e="sensor.print_deck_used_${r.key}"` : ""}><div class="nm">${esc(r.colour)}</div><div class="code">${r.code ? "Bambu " + r.code : esc(r.material)}</div></div>
       <div class="where">${(r.where || []).map((w) => `<span class="tag">${esc(w)}</span>`).join("")}${r.empty_spools ? `<span class="tag warn">empty spool loaded</span>` : ""}${!(r.where || []).length ? `<span class="tag">on the shelf</span>` : ""}</div>
-      <div class="roll"><button data-act="roll" data-k="${r.key}" data-d="-1" ${r.full_rolls ? "" : "disabled"}>−</button><b>${r.full_rolls || 0}</b><button data-act="roll" data-k="${r.key}" data-d="1">+</button><span class="small muted">unopened</span></div>
+      <div class="roll" title="Spools open (in an AMS or on the shelf) · unopened rolls"><span class="cnt">${line("spoolz", 20, 1.7)}×${(r.full_spools || 0) + (r.part_rolls || 0)}</span><button data-act="roll" data-k="${r.key}" data-d="-1" ${r.full_rolls ? "" : "disabled"}>−</button><b>${r.full_rolls || 0}</b><button data-act="roll" data-k="${r.key}" data-d="1">+</button></div>
       <div class="fpw"><div class="fp">FULL (${fullN})<div class="bar"><i style="width:${100 * fullN / maxN}%;background:#4db6ac"></i></div></div>
         <div class="fp">PART (${r.part_rolls || 0})<div class="bar"><i style="width:${100 * (r.part_rolls || 0) / maxN}%;background:#80cbc4"></i></div></div></div>
-      <div class="tot"><b>${kg(r.stock_g)}</b><span class="${low ? "red" : ""}">${r.days_left == null ? (low ? "running low" : "&nbsp;") : "runs out in " + r.days_left + " d"}</span></div>
+      <div class="tot"><b>${kg(r.stock_g)}</b><span class="${low ? "red" : ""}">${r.days_left == null ? (low ? "running low" : "not used yet") : "runs out in " + r.days_left + " d"}</span></div>
     </div>`;
   }
   ringsHtml(p) {
@@ -505,13 +567,17 @@ class PrintDeckPanel extends HTMLElement {
       return `<div class="ring ${a.active ? "use" : ""}" data-e="${id}" title="${esc(name)}"><svg viewBox="0 0 54 54">
           <circle cx="27" cy="27" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="5"/>
           ${empty ? "" : `<circle cx="27" cy="27" r="${r}" fill="none" stroke="${a.active ? "#ff1744" : rc}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pc / 100)}" transform="rotate(-90 27 27)"/>`}
-          <circle cx="27" cy="27" r="14" fill="${col}" stroke="${empty ? "#455a64" : "rgba(255,255,255,.3)"}" ${empty ? 'stroke-dasharray="3 3"' : ""}/>
-          ${empty ? "" : `<circle cx="27" cy="27" r="3.5" fill="#111"/>`}</svg><span style="${own ? "color:#b39ddb" : ""}">${empty ? "–" : rem >= 0 ? (own ? "≈" : "") + rem + "%" : "?"}</span></div>`;
+          <circle cx="27" cy="27" r="16" fill="${col}" stroke="${empty ? "#455a64" : "rgba(255,255,255,.25)"}" ${empty ? 'stroke-dasharray="3 3"' : ""}/>
+          ${empty ? "" : `<circle cx="27" cy="27" r="12.5" fill="none" stroke="rgba(0,0,0,.18)"/><circle cx="27" cy="27" r="9" fill="none" stroke="rgba(0,0,0,.15)"/>
+          <circle cx="22" cy="21" r="7" fill="rgba(255,255,255,.18)"/><circle cx="27" cy="27" r="3.5" fill="#111"/>`}</svg><span style="${own ? "color:#b39ddb" : ""}">${empty ? "–" : rem >= 0 ? (own ? "≈" : "") + rem + "%" : "?"}</span></div>`;
     };
     const ams = {};
     trays.forEach((id) => { const n = id.match(/_ams_(\d+)_/)[1]; (ams[n] = ams[n] || []).push(id); });
-    return `<div class="pr"><div class="who"><b>${esc(p.name)}</b><span class="small" style="color:${online ? "#81c784" : "#90a4ae"}">● ${online ? "Online" : "Offline"}</span></div>
-      <div>${Object.keys(ams).map((n) => `<div class="lab" style="margin:${n === Object.keys(ams)[0] ? 0 : 8}px 0 4px">AMS ${n}</div><div class="rings">${ams[n].map(ring).join("")}</div>`).join("") || `<span class="small muted">No AMS</span>`}</div></div>`;
+    const keys = Object.keys(ams);
+    return `<div class="pr"><span class="pico">${line("printer", 30, 1.4)}</span><div class="who"><b>${esc(p.name)}</b>
+        <span class="amsc">${keys.length ? keys.map((n) => "AMS" + n).join(" · ") : "No AMS"}</span>
+        <span class="small" style="color:${online ? "#81c784" : "#90a4ae"}">● ${online ? "Online" : "Offline"}</span></div>
+      <div class="rws">${keys.map((n) => `<div class="rings">${ams[n].map(ring).join("")}</div>`).join("") || `<span class="small muted">No AMS</span>`}</div></div>`;
   }
   addHtml(A) {
     const mats = (A.materials || []).length ? A.materials : ["Bambu PLA Basic"];
@@ -530,9 +596,9 @@ class PrintDeckPanel extends HTMLElement {
     const C = A.costs || {};
     const succ = A.success || {};
     const ps = this.deck.printers;
-    const cost = (k, l) => { const c = C[k] || {}; return `<div class="card" data-e="sensor.print_deck_cost_month"><div class="lab">Cost ${l}</div>
-      <div style="font-size:36px;font-weight:700;margin-top:6px">${this.money(c.total)}</div>
-      <div class="lab" style="margin-top:6px;font-size:10px">${this.money(c.filament)} filament · ${this.money(c.energy)} power</div></div>`; };
+    const cost = (k, l) => { const c = C[k] || {}; return `<div class="card ctile" data-e="sensor.print_deck_cost_${k === "year" ? "year" : "month"}"><div class="row between"><div class="lab">Cost ${l}</div><span class="cic">${line("calc", 30, 1.5)}</span></div>
+      <div class="cv">${this.money(c.total)}</div>
+      <div class="lab" style="margin-top:6px;font-size:11px;letter-spacing:1.5px">${this.money(c.filament)} filament · ${this.money(c.energy)} power</div></div>`; };
     const ringS = (rate) => { const r = 26, Cc = 2 * Math.PI * r; const v = rate == null ? 0 : rate; const col = rate == null ? "#455a64" : rate >= 90 ? "#4db6ac" : rate >= 75 ? "#ffb74d" : "#ff5252";
       return `<svg viewBox="0 0 64 64" width="66" height="66"><circle cx="32" cy="32" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="6"/>
         <circle cx="32" cy="32" r="${r}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${Cc}" stroke-dashoffset="${Cc * (1 - v / 100)}" transform="rotate(-90 32 32)"/>
@@ -544,16 +610,16 @@ class PrintDeckPanel extends HTMLElement {
         <div class="card succ"><div class="lab" style="margin-bottom:8px">Success rate · 30 days</div><div class="rs">${ps.map((p) => { const r = succ[p.name];
           return `<div><b>${esc(p.name)}</b>${ringS(r ? r.rate : null)}<div class="small muted">${r ? `${r.done} done · ${r.failed} failed` : "no prints yet"}</div></div>`; }).join("")}</div></div>
       </div>
-      ${this.slot("usage", { type: "custom:print-deck-usage", entity: this.summary() })}
+      ${this.slot("usage", { type: "custom:print-deck-usage", entity: this.summary(), layout: "deck" })}
       <div class="sbot">
-        ${hum.length ? this.slot("hum", { type: "statistics-graph", title: "AMS humidity", entities: hum, period: "hour", days_to_show: 7, stat_types: ["mean"], chart_type: "line" }) : "<div></div>"}
+        ${hum.length ? this.humHtml(hum) : "<div></div>"}
         <div class="card"><div class="h">Print history</div>${jobs.length ? `<div class="gallery">${jobs.map((j) => `<div class="shot">
             ${this.shotImg(j)}
             <div class="cap"><b title="${esc(j.task || "")}">${esc((j.task || "Print").replace(/_/g, " "))}</b>
-              <div class="muted" style="margin-top:3px">${esc(j.printer)} · ${new Date(j.end).toLocaleDateString([], { day: "numeric", month: "short" })} ${new Date(j.end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
-              <div class="row between" style="margin-top:6px"><span title="${j.grams ? "" : "The printer didn't report a weight for this print"}">${j.grams ? Math.round(j.grams) + " g" : "– g"}${j.cost !== undefined ? " · " + this.money(j.cost) : ""}</span>
-                <span class="row" style="gap:3px">${Object.keys(j.by_colour || {}).slice(0, 4).map((k) => `<span style="width:10px;height:10px;border-radius:50%;background:${(ci[k] || {}).hex || "#888"}"></span>`).join("")}</span></div>
-              <div style="margin-top:6px"><span class="pill ${j.status === "finish" ? "ok" : j.status === "failed" ? "bad" : "warn"}">${j.status === "finish" ? "Done" : titleCase(j.status)}</span></div></div></div>`).join("")}</div>`
+              <div class="muted" style="margin-top:3px">${esc(j.printer)} · ${new Date(j.end).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }).toUpperCase()} ${new Date(j.end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
+              <div class="muted" style="margin-top:2px"><span title="${j.grams ? "" : "The printer didn't report a weight for this print"}">${j.grams ? Math.round(j.grams) + " g" : "– g"}</span>${j.cost !== undefined ? " · " + this.money(j.cost) : ""}</div>
+              <div class="row between" style="margin-top:8px"><span class="row" style="gap:4px">${Object.keys(j.by_colour || {}).slice(0, 4).map((k) => `<span style="width:13px;height:13px;border-radius:50%;background:${(ci[k] || {}).hex || "#888"};border:1px solid rgba(255,255,255,.25)"></span>`).join("")}</span>
+                <span class="pill ${j.status === "finish" ? "ok" : j.status === "failed" ? "bad" : "warn"}">${j.status === "finish" ? "Done" : titleCase(j.status)}</span></div></div></div>`).join("")}</div>`
             : `<div class="empty">Finished prints appear here with a preview of the model. Tap one to see the camera photo of the plate.</div>`}</div>
       </div>${this.lightboxHtml(jobs)}`;
   }
@@ -571,6 +637,47 @@ class PrintDeckPanel extends HTMLElement {
     const u = j && (this.photos || {})[j.id];
     if (!u || !u.photo) return "";
     return `<div class="lb" data-act="closeshot"><figure><img src="${u.photo}" alt=""><figcaption>${esc((j.task || "Print").replace(/_/g, " "))} · ${esc(j.printer)} · ${new Date(j.end).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</figcaption></figure></div>`;
+  }
+  // AMS humidity, last 7 days, drawn like the concept: coloured zones for good / warning / too humid.
+  humHtml(hum) {
+    const H = this._hum;
+    if (!H || Date.now() - H.t > 10 * 60000) this.loadHum(hum);
+    const PAL = ["#26d4b7", "#ffc94d", "#4aa3ff", "#c77dff", "#2ee6a6", "#ff8a65", "#90caf9", "#f48fb1", "#a5d6a7", "#ffe082"];
+    const W = 760, Ht = 250, padL = 52, padR = 92, padT = 10, x0 = padL, x1 = W - padR;
+    const start = Date.now() - 7 * 864e5, span = 7 * 864e5;
+    const X = (t) => x0 + (x1 - x0) * Math.max(0, Math.min(1, (t - start) / span));
+    const Y = (v) => padT + Ht - Ht * Math.max(0, Math.min(70, v)) / 70;
+    const series = hum.map((h, i) => {
+      const pts = ((H && H.data[h.entity]) || []).map((p) => [p.lu * 1000, parseFloat(p.s)]).filter((p) => isFinite(p[1]));
+      return { ...h, col: PAL[i % PAL.length], d: pts.map((p, j) => (j ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("") };
+    });
+    const days = []; for (let i = 0; i <= 7; i++) days.push(start + i * 864e5);
+    return `<div class="card"><div class="h" style="font-size:17px;letter-spacing:4px">AMS humidity</div>
+      <div class="hleg">${series.map((s) => `<span><i style="background:${s.col}"></i>${esc(s.name)}</span>`).join("")}</div>
+      <svg viewBox="0 0 ${W} ${padT + Ht + 30}" style="width:100%;height:auto;display:block">
+        <rect x="${x0}" y="${Y(70)}" width="${x1 - x0}" height="${Y(50) - Y(70)}" fill="rgba(255,82,82,.16)"/>
+        <rect x="${x0}" y="${Y(50)}" width="${x1 - x0}" height="${Y(40) - Y(50)}" fill="rgba(255,183,77,.14)"/>
+        ${[0, 10, 20, 30, 40, 50, 60, 70].map((v) => `<line x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.06)"/><text x="${x0 - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="#90a4ae">${v}%</text>`).join("")}
+        <text x="14" y="${padT + Ht / 2}" transform="rotate(-90 14 ${padT + Ht / 2})" text-anchor="middle" font-size="11" letter-spacing="1.5" fill="#90a4ae">RELATIVE HUMIDITY</text>
+        ${days.map((t) => `<text x="${X(t)}" y="${padT + Ht + 20}" text-anchor="middle" font-size="12" fill="#b0bec5">${new Date(t).toLocaleDateString([], { day: "numeric", month: "short" })}</text>`).join("")}
+        ${series.map((s) => s.d ? `<path d="${s.d}" fill="none" stroke="${s.col}" stroke-width="2" stroke-linejoin="round"/>` : "").join("")}
+        <g font-size="11" text-anchor="middle">
+          <rect x="${x1 + 6}" y="${Y(70) + 4}" width="${padR - 10}" height="${Y(50) - Y(70) - 8}" rx="6" fill="rgba(255,82,82,.18)"/>
+          <text x="${x1 + 6 + (padR - 10) / 2}" y="${(Y(70) + Y(50)) / 2}" fill="#ff8a80">&gt; 50%</text><text x="${x1 + 6 + (padR - 10) / 2}" y="${(Y(70) + Y(50)) / 2 + 14}" fill="#ff8a80" font-size="9.5" letter-spacing="1">TOO HUMID</text>
+          <rect x="${x1 + 6}" y="${Y(50) + 3}" width="${padR - 10}" height="${Y(40) - Y(50) - 6}" rx="6" fill="rgba(255,183,77,.18)"/>
+          <text x="${x1 + 6 + (padR - 10) / 2}" y="${(Y(50) + Y(40)) / 2 - 1}" fill="#ffcc80">40 – 50%</text><text x="${x1 + 6 + (padR - 10) / 2}" y="${(Y(50) + Y(40)) / 2 + 12}" fill="#ffcc80" font-size="9.5" letter-spacing="1">WARNING</text>
+          <text x="${x1 + 6 + (padR - 10) / 2}" y="${Y(30)}" fill="#80cbc4">&lt; 40%</text><text x="${x1 + 6 + (padR - 10) / 2}" y="${Y(30) + 14}" fill="#80cbc4" font-size="9.5" letter-spacing="1">GOOD</text>
+        </g>
+      </svg>${H ? "" : `<div class="small muted">Loading the last 7 days…</div>`}</div>`;
+  }
+  loadHum(hum) {
+    if (this._humBusy) return;
+    this._humBusy = true;
+    this._hass.callWS({ type: "history/history_during_period", start_time: new Date(Date.now() - 7 * 864e5).toISOString(), entity_ids: hum.map((h) => h.entity),
+      minimal_response: true, no_attributes: true, significant_changes_only: false })
+      .then((data) => { this._hum = { t: Date.now(), data }; this._sig = ""; this.draw(); })
+      .catch((e) => { console.error("Print Deck humidity", e); this._hum = { t: Date.now(), data: {} }; })
+      .finally(() => { this._humBusy = false; });
   }
   loadPhotos() {
     const jobs = (this.A().jobs || []).filter((j) => (j.photo || j.cover) && j.id && !(this.photos || {})[j.id]).slice(0, 12).map((j) => j.id);
