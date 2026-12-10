@@ -176,6 +176,7 @@
     getCardSize() { return 6; }
   }
 
+  const RF_ICON = "<svg width='14' height='14' viewBox='0 0 24 24'><path fill='currentColor' d='M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z'/></svg>";
   // ================================================================== PRINTER
   class PrinterCard extends Base {
     setConfig(c) {
@@ -246,7 +247,7 @@
         .amsh b { font-size: 13px; letter-spacing: 1.5px; }
         .rh { font-size: 11px; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,.3); }
         .rh.ok { color: var(--bf-accent); } .rh.warn { color: var(--bf-amber); } .rh.bad { color: var(--bf-red); }
-        .slot { display: grid; grid-template-columns: 20px 1fr 36px; gap: 9px; align-items: center; padding: 7px 4px;
+        .slot { display: grid; grid-template-columns: 20px 1fr 34px 20px; gap: 7px; align-items: center; padding: 7px 4px;
                 border-top: 1px solid rgba(255,255,255,.045); border-radius: 12px; }
         .slot:first-of-type { border-top: 0; }
         .slot.use { padding: 7px 8px; margin: 4px -4px; border: 1px solid rgba(255,23,68,.75); background: rgba(255,23,68,.10);
@@ -260,6 +261,12 @@
                     border-radius: 5px; padding: 0 4px; margin-left: 4px; vertical-align: 1px; }
         .sl .bar { margin-top: 5px; height: 4px; }
         .pc { text-align: right; font-weight: 700; font-size: 13px; }
+        .rf { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: #78909c;
+              border: 1px solid transparent; background: transparent; padding: 0; }
+        .rf:hover { color: var(--bf-accent); border-color: rgba(77,182,172,.4); }
+        .rf.busy { color: var(--bf-accent); animation: bf-spin 1s linear infinite; cursor: default; }
+        .rf.off { opacity: .25; cursor: not-allowed; }
+        @keyframes bf-spin { to { transform: rotate(360deg); } }
         .spin { animation: bf-spin var(--sp, 1s) linear infinite; transform-box: fill-box; transform-origin: center; }
         .pulse { animation: bf-pulse 1.2s ease-in-out infinite; }
         .moving .head { animation: bf-move 3.2s ease-in-out infinite; }
@@ -411,11 +418,26 @@
           ${groups[g].map((t) => this.slotHtml(t)).join("")}`;
       }).join("")}</div>`;
     }
+    // Re-read button: asks the AMS to read the spool's RFID tag again. Not on the spool feeding a print.
+    rfHtml(t, use) {
+      if (t.ext) return "<span></span>";
+      const printing = ["running", "pause", "prepare", "init", "slicing"].includes(this.val(this.e("print_status"), ""));
+      const busy = (this._rf || {})[t.id] > Date.now();
+      if (use && printing) return `<span class="rf off" title="Can't re-read the spool that's printing">${RF_ICON}</span>`;
+      return `<button class="rf ${busy ? "busy" : ""}" data-act="rfid" data-id="${t.id}" title="${busy ? "Reading the tag…" : "Re-read the RFID tag"}">${RF_ICON}</button>`;
+    }
+    act(a, d) {
+      if (a !== "rfid" || (this._rf || {})[d.id] > Date.now()) return;
+      this._rf = { ...(this._rf || {}), [d.id]: Date.now() + 20000 };
+      this.call("bambu_lab", "read_rfid", { entity_id: d.id }).catch((e) => { console.error(e); this._rf[d.id] = 0; this.rerender(); });
+      this.rerender();
+      setTimeout(() => this.rerender(), 20500);
+    }
     slotHtml(t) {
       const s = this.st(t.id);
       const a = s ? s.attributes : {};
       if (!s || a.empty || ["unknown", "unavailable", "Empty", "empty"].includes(s.state)) {
-        return `<div class="slot" data-e="${t.id}"><div class="dot none"></div><div class="sl"><div class="t muted">Empty · slot ${t.slot || "ext"}</div></div><div class="pc"></div></div>`;
+        return `<div class="slot" data-e="${t.id}"><div class="dot none"></div><div class="sl"><div class="t muted">Empty · slot ${t.slot || "ext"}</div></div><div class="pc"></div>${this.rfHtml(t, false)}</div>`;
       }
       const col = hex6(a.color);
       const rem = num(a.remain, -1);
@@ -428,7 +450,7 @@
         <div class="dot" style="background:${col}"></div>
         <div class="sl"><div class="t">${esc(mat)}${cname ? " · " + esc(cname) : ""}${use ? "<em>IN USE</em>" : ""}</div>
           <div class="bar"><i style="width:${rem >= 0 ? rem : 0}%;background:${rc}"></i></div></div>
-        <div class="pc" style="color:${rc}">${rem >= 0 ? rem + "%" : "?"}</div></div>`;
+        <div class="pc" style="color:${rc}">${rem >= 0 ? rem + "%" : "?"}</div>${this.rfHtml(t, use)}</div>`;
     }
     getCardSize() { return 9; }
     static getStubConfig() { return { printer: "", name: "" }; }
