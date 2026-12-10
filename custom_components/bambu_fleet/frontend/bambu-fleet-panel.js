@@ -1,0 +1,344 @@
+/* Bambu Fleet sidebar page: Live, Controls, Filament, Stats.
+ * Finds every printer and every ha-bambulab entity itself (websocket bambu_fleet/fleet), so there is
+ * nothing to configure. Uses the Bambu Fleet cards and Home Assistant's own cards (cameras, graphs).
+ */
+const TABS = [
+  ["live", "Live", "mdi:printer-3d"],
+  ["controls", "Controls", "mdi:tune-variant"],
+  ["filament", "Filament", "mdi:printer-3d-nozzle"],
+  ["stats", "Stats", "mdi:chart-bar"],
+];
+const PRINTING = ["running", "prepare", "slicing", "init", "pause"];
+const AUTO_RX = /print|bambu|3d|filament|ams|nozzle|spool|plate|fume/i;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const titleCase = (s) => String(s || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const ago = (iso) => {
+  if (!iso) return "never";
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago";
+};
+
+const CSS = `
+  :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color);
+          --bf-accent: var(--primary-color, #00ae42); --bf-red: #ff3b30; --bf-amber: #ffb020; --bf-green: #2ecc71;
+          --bf-muted: var(--secondary-text-color, #8a8f98); --bf-line: rgba(127,127,127,.18); --bf-tile: rgba(127,127,127,.08); }
+  .top { position: sticky; top: 0; z-index: 4; background: var(--app-header-background-color, var(--primary-background-color));
+         color: var(--app-header-text-color, var(--primary-text-color)); border-bottom: 1px solid var(--bf-line); }
+  .bar { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px; }
+  .bar h1 { font-size: 20px; font-weight: 500; margin: 0; flex: 1; display: flex; align-items: center; gap: 10px; }
+  .bar h1 img { width: 28px; height: 28px; }
+  .tabs { display: flex; gap: 2px; padding: 0 8px; overflow-x: auto; }
+  .tab { border: 0; background: none; color: inherit; font: inherit; font-size: 14px; padding: 10px 16px 12px; cursor: pointer;
+         border-bottom: 3px solid transparent; display: flex; gap: 8px; align-items: center; opacity: .75; white-space: nowrap; }
+  .tab.sel { border-bottom-color: var(--bf-accent); opacity: 1; font-weight: 600; }
+  .tab ha-icon { --mdc-icon-size: 20px; }
+  main { padding: 16px; max-width: 1800px; margin: 0 auto; box-sizing: border-box; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .stat { background: var(--ha-card-background, var(--card-background-color)); border-radius: var(--ha-card-border-radius, 12px);
+          padding: 12px 14px; box-shadow: var(--ha-card-box-shadow, none); border: 1px solid var(--bf-line); cursor: pointer; }
+  .stat .l { font-size: 12px; color: var(--bf-muted); }
+  .stat .v { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .stat .s { font-size: 12px; color: var(--bf-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(470px, 1fr)); gap: 16px; align-items: start; }
+  @media (max-width: 500px) { .grid { grid-template-columns: 1fr; } main { padding: 8px; } }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .full { grid-column: 1 / -1; }
+  .sect { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--bf-muted); margin: 22px 4px 10px; }
+  ha-card.c { padding: 14px 16px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+  .muted { color: var(--bf-muted); } .small { font-size: 12px; }
+  .title { font-size: 17px; font-weight: 600; }
+  .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--bf-tile); }
+  .pill.on { color: var(--bf-accent); background: color-mix(in srgb, var(--bf-accent) 20%, transparent); }
+  .pill.warn { color: var(--bf-amber); background: color-mix(in srgb, var(--bf-amber) 20%, transparent); }
+  .pill.bad { color: var(--bf-red); background: color-mix(in srgb, var(--bf-red) 20%, transparent); }
+  .btn { border: 0; cursor: pointer; padding: 9px 14px; border-radius: 12px; background: var(--bf-tile); color: inherit; font: inherit;
+         font-weight: 600; display: inline-flex; gap: 8px; align-items: center; transition: transform .1s, background .2s; }
+  .btn:hover { background: color-mix(in srgb, var(--bf-accent) 18%, transparent); }
+  .btn:active { transform: scale(.97); }
+  .btn.on { background: var(--bf-accent); color: var(--text-primary-color, #fff); }
+  .btn.danger { color: var(--bf-red); }
+  .btn.danger.armed { background: var(--bf-red); color: #fff; animation: arm 1s ease-in-out infinite; }
+  .btn[disabled] { opacity: .4; cursor: default; }
+  @keyframes arm { 50% { box-shadow: 0 0 0 4px rgba(255,59,48,.35); } }
+  .btn ha-icon { --mdc-icon-size: 20px; }
+  .ctl { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+  .grp .lab { font-size: 12px; color: var(--bf-muted); margin-bottom: 6px; }
+  .fan { display: grid; grid-template-columns: 110px 1fr 44px; gap: 10px; align-items: center; font-size: 13px; }
+  .fan .spin { display: inline-block; }
+  .fan .spin.go { animation: sp var(--sp, 1s) linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  input[type=range] { width: 100%; accent-color: var(--bf-accent); }
+  .note { margin-top: 10px; padding: 8px 10px; border-radius: 10px; font-size: 12px; background: color-mix(in srgb, var(--bf-amber) 14%, transparent); color: var(--bf-amber); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 8px 6px; border-bottom: 1px solid var(--bf-line); text-align: left; }
+  th { font-weight: 500; color: var(--bf-muted); font-size: 12px; }
+  .empty { padding: 40px; text-align: center; color: var(--bf-muted); }
+  .switch { position: relative; width: 40px; height: 22px; border-radius: 11px; background: var(--bf-line); cursor: pointer; transition: background .2s; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .2s; }
+  .switch.on { background: var(--bf-accent); } .switch.on::after { left: 21px; }
+  .fade { animation: fade .25s ease; } @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
+`;
+
+class BambuFleetPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.tab = (location.hash || "#live").slice(1);
+    if (!TABS.find((t) => t[0] === this.tab)) this.tab = "live";
+    this.fleet = null;
+    this.cards = [];          // elements that need hass
+    this.armed = "";
+    this._sig = "";
+  }
+  set panel(p) { this._panel = p; }
+  set narrow(n) { if (this._narrow !== n) { this._narrow = n; this.build(); } }
+  set hass(h) {
+    const first = !this._hass;
+    this._hass = h;
+    if (first) this.start();
+    this.cards.forEach((c) => { c.hass = h; });
+    if (this.fleet) {
+      const sig = this.signature();
+      if (sig !== this._sig) { this._sig = sig; this.refresh(); }
+    }
+    const mb = this.shadowRoot.querySelector("ha-menu-button");
+    if (mb) { mb.hass = h; mb.narrow = this._narrow; }
+  }
+  async start() {
+    const v = (this._panel && this._panel.config && this._panel.config.version) || "0";
+    try { await import(`/bambu_fleet_static/bambu-fleet-card.js?v=${v}`); } catch (e) { console.error("Bambu Fleet cards", e); }
+    try { this.helpers = await window.loadCardHelpers(); } catch (e) { this.helpers = null; }
+    try { this.fleet = await this._hass.callWS({ type: "bambu_fleet/fleet" }); } catch (e) { this.fleet = { printers: [], error: String(e.message || e) }; }
+    this.build();
+  }
+  // ---------------------------------------------------------------- lookups
+  st(id) { return this._hass.states[id]; }
+  val(id, d = "") { const s = this.st(id); return s ? s.state : d; }
+  ents(p, domain, key) { return p.entities.filter((e) => e.id.startsWith(domain + ".") && (key === undefined || e.key === key || e.id.endsWith("_" + key))); }
+  one(p, domain, key) { const e = this.ents(p, domain, key)[0]; return e ? e.id : `${domain}.${p.prefix}_${key}`; }
+  summary() { const id = this.fleet.summary; if (this.st(id)) return id; return Object.keys(this._hass.states).find((k) => k.endsWith("bambu_fleet_filament_in_stock")) || id; }
+  autos() { return Object.keys(this._hass.states).filter((id) => id.startsWith("automation.") && (AUTO_RX.test(id) || AUTO_RX.test(this.st(id).attributes.friendly_name || ""))).sort(); }
+  signature() {
+    // Only things the panel itself draws (cards update themselves).
+    if (this.tab === "live") return this.fleet.printers.map((p) => [this.val(p.prefix ? `sensor.${p.prefix}_print_status` : ""), this.val(`sensor.${p.prefix}_remaining_time`)].join()).join("|") + this.val(this.summary());
+    if (this.tab === "controls") {
+      const ids = [];
+      this.fleet.printers.forEach((p) => p.entities.forEach((e) => { if (/^(light|switch|fan|select|button|number)\./.test(e.id)) ids.push(e.id); }));
+      ids.push(...this.autos());
+      return ids.map((i) => { const s = this.st(i); return s ? s.state + (s.attributes.percentage ?? "") + (s.attributes.last_triggered || "") : ""; }).join("|")
+        + this.fleet.printers.map((p) => this.val(`sensor.${p.prefix}_print_status`) + this.val(this.one(p, "binary_sensor", "hybrid_mqtt_control_blocked"))).join() + this.armed;
+    }
+    return "static";
+  }
+  // ---------------------------------------------------------------- layout
+  build() {
+    if (!this._hass) return;
+    const logo = "/api/brands/integration/bambu_fleet/icon.png";
+    this.shadowRoot.innerHTML = `<style>${CSS}</style>
+      <div class="top">
+        <div class="bar">
+          <ha-menu-button></ha-menu-button>
+          <h1><img src="${logo}" onerror="this.style.display='none'" alt="">Bambu Fleet</h1>
+        </div>
+        <div class="tabs">${TABS.map(([k, l, i]) => `<button class="tab ${this.tab === k ? "sel" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</div>
+      </div>
+      <main id="main"></main>`;
+    const mb = this.shadowRoot.querySelector("ha-menu-button");
+    mb.hass = this._hass; mb.narrow = this._narrow;
+    this.shadowRoot.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
+      this.tab = b.dataset.tab; history.replaceState(null, "", "#" + this.tab); this.armed = ""; this.build();
+    }));
+    this.shadowRoot.getElementById("main").addEventListener("click", (ev) => this.onClick(ev));
+    this.shadowRoot.getElementById("main").addEventListener("change", (ev) => this.onChange(ev));
+    this.renderTab();
+  }
+  renderTab() {
+    const main = this.shadowRoot.getElementById("main");
+    this.cards = [];
+    if (!this.fleet) { main.innerHTML = `<div class="empty">Loading…</div>`; return; }
+    if (!this.fleet.printers.length) {
+      main.innerHTML = `<div class="empty">No printers yet.<br><span class="small">${this.fleet.error ? esc(this.fleet.error) : "Open Settings → Devices &amp; services → Bambu Fleet → Configure and tick your printers."}</span></div>`;
+      return;
+    }
+    main.innerHTML = `<div class="fade" id="tab"></div>`;
+    const root = main.querySelector("#tab");
+    ({ live: () => this.live(root), controls: () => this.controls(root), filament: () => this.filament(root), stats: () => this.stats(root) })[this.tab]();
+    this._sig = this.signature();
+  }
+  refresh() {
+    if (this.tab === "live") { const h = this.shadowRoot.getElementById("fleetstats"); if (h) h.innerHTML = this.fleetStats(); }
+    if (this.tab === "controls") { const c = this.shadowRoot.getElementById("ctlroot"); if (c) c.innerHTML = this.controlsHtml(); }
+  }
+  card(cfg) {
+    let el;
+    if (this.helpers) el = this.helpers.createCardElement(cfg);
+    else { el = document.createElement(cfg.type.startsWith("custom:") ? cfg.type.slice(7) : `hui-${cfg.type}-card`); el.setConfig && el.setConfig(cfg); }
+    el.hass = this._hass;
+    this.cards.push(el);
+    return el;
+  }
+  // ---------------------------------------------------------------- LIVE
+  fleetStats() {
+    const ps = this.fleet.printers;
+    const printing = ps.filter((p) => PRINTING.includes(this.val(`sensor.${p.prefix}_print_status`)));
+    let next = null;
+    printing.forEach((p) => { const h = parseFloat(this.val(`sensor.${p.prefix}_remaining_time`)); if (isFinite(h) && (!next || h < next.h)) next = { p, h }; });
+    const sum = this.st(this.summary());
+    const A = sum ? sum.attributes : {};
+    const low = (A.low || []).length;
+    const today = parseFloat(this.val("sensor.bambu_fleet_used_today", "0")) || 0;
+    const fmtH = (h) => (h >= 1 ? Math.floor(h) + "h " : "") + Math.round((h % 1) * 60) + "m";
+    const offline = ps.filter((p) => this.val(this.one(p, "binary_sensor", "online")) === "off").length;
+    return `
+      <div class="stat"><div class="l">Printing</div><div class="v">${printing.length} / ${ps.length}</div><div class="s">${offline ? offline + " offline" : "all online"}</div></div>
+      <div class="stat" ${next ? `data-e="sensor.${next.p.prefix}_remaining_time"` : ""}><div class="l">Next to finish</div><div class="v">${next ? fmtH(next.h) : "–"}</div><div class="s">${next ? esc(next.p.name) : "nothing printing"}</div></div>
+      <div class="stat" data-e="sensor.bambu_fleet_used_today"><div class="l">Used today</div><div class="v">${Math.round(today)} g</div><div class="s">all printers</div></div>
+      <div class="stat" ${sum ? `data-e="${sum.entity_id}"` : ""}><div class="l">Filament in stock</div><div class="v">${sum ? (parseFloat(sum.state) / 1000).toFixed(1) + " kg" : "–"}</div><div class="s">${sum ? (A.full_rolls || 0) + " unopened · " + (A.part_rolls || 0) + " part rolls" : ""}</div></div>
+      <div class="stat" data-tab-go="filament"><div class="l">Running low</div><div class="v" style="color:${low ? "var(--bf-red)" : "inherit"}">${low}</div><div class="s">${low ? "colours to reorder" : "nothing to reorder"}</div></div>`;
+  }
+  live(root) {
+    root.innerHTML = `<div class="stats" id="fleetstats">${this.fleetStats()}</div><div class="grid" id="g"></div>`;
+    const g = root.querySelector("#g");
+    this.fleet.printers.forEach((p) => {
+      const col = document.createElement("div");
+      col.className = "stack";
+      col.appendChild(this.card({ type: "custom:bambu-fleet-printer", printer: p.prefix, name: p.name }));
+      const cam = this.ents(p, "camera")[0];
+      if (cam) {
+        const st = this.st(cam.id);
+        const stream = st && (st.attributes.supported_features & 2);
+        const c = this.card({ type: "picture-entity", entity: cam.id, camera_view: stream ? "live" : "auto", show_name: false, show_state: false });
+        col.appendChild(c);
+      }
+      g.appendChild(col);
+    });
+  }
+  // ---------------------------------------------------------------- CONTROLS
+  controls(root) { root.innerHTML = `<div id="ctlroot">${this.controlsHtml()}</div>`; }
+  controlsHtml() {
+    const ps = this.fleet.printers;
+    const lights = ps.flatMap((p) => this.ents(p, "light").map((e) => e.id));
+    const anyOn = lights.some((l) => this.val(l) === "on");
+    const autos = this.autos();
+    return `
+      <div class="row" style="margin-bottom:6px">
+        <button class="btn ${anyOn ? "on" : ""}" data-act="lights" data-v="${anyOn ? "off" : "on"}"><ha-icon icon="mdi:lightbulb-group"></ha-icon>${anyOn ? "All lights off" : "All lights on"}</button>
+        <button class="btn" data-act="refresh"><ha-icon icon="mdi:refresh"></ha-icon>Refresh all printers</button>
+      </div>
+      <div class="grid">${ps.map((p) => this.printerControls(p)).join("")}</div>
+      <div class="sect">Automations</div>
+      ${autos.length ? `<ha-card class="c"><table>
+        <tr><th>Automation</th><th>Last ran</th><th></th><th style="text-align:right">On</th></tr>
+        ${autos.map((a) => { const s = this.st(a); return `<tr>
+          <td data-e="${a}" style="cursor:pointer">${esc(s.attributes.friendly_name || a)}</td>
+          <td class="small muted">${ago(s.attributes.last_triggered)}</td>
+          <td><button class="btn" style="padding:5px 10px" data-act="run" data-id="${a}"><ha-icon icon="mdi:play"></ha-icon>Run</button></td>
+          <td style="text-align:right"><div class="switch ${s.state === "on" ? "on" : ""}" data-act="toggle" data-id="${a}"></div></td></tr>`; }).join("")}
+      </table></ha-card>` : `<ha-card class="c"><div class="muted small">No printer automations found. Any automation with print, 3D, Bambu, AMS, filament or spool in its name shows up here.</div></ha-card>`}`;
+  }
+  printerControls(p) {
+    const status = this.val(`sensor.${p.prefix}_print_status`, "unknown");
+    const printing = PRINTING.includes(status);
+    const paused = status === "pause";
+    const blocked = this.val(this.one(p, "binary_sensor", "hybrid_mqtt_control_blocked")) === "on";
+    const btn = (key) => this.ents(p, "button", key)[0];
+    const pause = btn("pause"), resume = btn("resume"), stop = btn("stop");
+    const otherButtons = this.ents(p, "button").filter((e) => !["pause", "resume", "stop"].includes(e.key));
+    const toggles = [...this.ents(p, "light"), ...this.ents(p, "switch")];
+    const selects = this.ents(p, "select");
+    const fans = this.ents(p, "fan");
+    const numbers = this.ents(p, "number");
+    const armedStop = this.armed === "stop:" + p.prefix;
+    const pill = status === "running" ? "on" : paused ? "warn" : ["failed", "offline"].includes(status) ? "bad" : "";
+    const name = (e) => esc(e.name || titleCase(e.key || e.id.split(".")[1].replace(p.prefix + "_", "")));
+    return `<ha-card class="c">
+      <div class="row between"><div class="title">${esc(p.name)}</div><span class="pill ${pill}" data-e="sensor.${p.prefix}_print_status" style="cursor:pointer">${esc(titleCase(status))}</span></div>
+      <div class="ctl">
+        ${pause || resume || stop ? `<div class="grp"><div class="lab">Print</div><div class="row">
+          ${paused ? (resume ? `<button class="btn on" data-act="press" data-id="${resume.id}"><ha-icon icon="mdi:play"></ha-icon>Resume</button>` : "")
+                   : (pause ? `<button class="btn" data-act="press" data-id="${pause.id}" ${status === "running" ? "" : "disabled"}><ha-icon icon="mdi:pause"></ha-icon>Pause</button>` : "")}
+          ${stop ? `<button class="btn danger ${armedStop ? "armed" : ""}" data-act="stop" data-id="${stop.id}" data-p="${p.prefix}" ${printing ? "" : "disabled"}><ha-icon icon="mdi:stop"></ha-icon>${armedStop ? "Tap again to stop" : "Stop"}</button>` : ""}
+        </div></div>` : ""}
+        ${toggles.length ? `<div class="grp"><div class="lab">Switches</div><div class="row">
+          ${toggles.map((e) => { const on = this.val(e.id) === "on"; return `<button class="btn ${on ? "on" : ""}" data-act="toggle" data-id="${e.id}" ${this.val(e.id) === "unavailable" ? "disabled" : ""}><ha-icon icon="${e.id.startsWith("light.") ? "mdi:lightbulb" + (on ? "" : "-outline") : /camera/.test(e.id) ? "mdi:cctv" : "mdi:toggle-switch" + (on ? "" : "-off")}"></ha-icon>${name(e)}</button>`; }).join("")}
+        </div></div>` : ""}
+        ${selects.map((e) => { const s = this.st(e.id); if (!s) return ""; return `<div class="grp"><div class="lab">${name(e)}</div><div class="row">
+          ${(s.attributes.options || []).map((o) => `<button class="btn ${s.state === o ? "on" : ""}" data-act="select" data-id="${e.id}" data-v="${esc(o)}" ${s.state === "unavailable" ? "disabled" : ""}>${esc(titleCase(o))}</button>`).join("")}
+        </div></div>`; }).join("")}
+        ${fans.length ? `<div class="grp"><div class="lab">Fans</div>${fans.map((e) => { const s = this.st(e.id) || { state: "off", attributes: {} }; const pc = s.state === "on" ? (s.attributes.percentage ?? 100) : 0;
+          return `<div class="fan"><span data-e="${e.id}" style="cursor:pointer"><span class="spin ${pc ? "go" : ""}" style="--sp:${pc ? Math.max(.25, 1.6 - pc / 70) : 1}s"><ha-icon icon="mdi:fan" style="--mdc-icon-size:18px"></ha-icon></span> ${name(e)}</span>
+            <input type="range" min="0" max="100" step="10" value="${pc}" data-act="fan" data-id="${e.id}" ${s.state === "unavailable" ? "disabled" : ""}><b>${pc}%</b></div>`; }).join("")}</div>` : ""}
+        ${numbers.map((e) => { const s = this.st(e.id); if (!s) return ""; return `<div class="grp"><div class="lab">${name(e)}</div><div class="row">
+          <input type="number" value="${esc(s.state)}" min="${s.attributes.min ?? ""}" max="${s.attributes.max ?? ""}" step="${s.attributes.step ?? 1}" data-act="number" data-id="${e.id}" style="width:110px;padding:6px 8px;border-radius:8px;border:1px solid var(--bf-line);background:var(--bf-tile);color:inherit"> <span class="small muted">${esc(s.attributes.unit_of_measurement || "")}</span></div></div>`; }).join("")}
+        ${otherButtons.length ? `<div class="grp"><div class="lab">Actions</div><div class="row">${otherButtons.map((e) => `<button class="btn" data-act="press" data-id="${e.id}"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>${name(e)}</button>`).join("")}</div></div>` : ""}
+      </div>
+      ${blocked || !(pause || stop) ? `<div class="note">Print controls are limited on this printer${blocked ? ": it's in cloud mode, which blocks local control" : ""}. Turn on LAN Only plus Developer Mode on the printer's screen to get pause, stop, speed and fans here.</div>` : ""}
+    </ha-card>`;
+  }
+  // ---------------------------------------------------------------- FILAMENT / STATS
+  filament(root) {
+    const g = document.createElement("div");
+    g.className = "stack";
+    g.appendChild(this.card({ type: "custom:bambu-fleet-stock", entity: this.summary() }));
+    root.appendChild(g);
+  }
+  stats(root) {
+    root.innerHTML = `<div class="stack" id="s"></div>`;
+    const s = root.querySelector("#s");
+    s.appendChild(this.card({ type: "custom:bambu-fleet-usage", entity: this.summary() }));
+    const ps = this.fleet.printers;
+    const used = ps.map((p) => Object.keys(this._hass.states).find((k) => k.startsWith("sensor.") && k.includes("bambu_fleet") && k.endsWith("_used") && this._hass.states[k].attributes.friendly_name && this._hass.states[k].attributes.friendly_name.includes(p.name + " filament"))).filter(Boolean);
+    const hum = ps.flatMap((p) => p.entities.filter((e) => /^sensor\..*_ams_\d+_humidity$/.test(e.id)).map((e) => ({ entity: e.id, name: p.name + " AMS " + e.id.match(/_ams_(\d+)_/)[1] })));
+    const hours = ps.map((p) => p.entities.find((e) => e.key === "total_usage" || e.id.endsWith("_total_usage"))).filter(Boolean);
+    const sect = (t) => { const d = document.createElement("div"); d.className = "sect"; d.textContent = t; s.appendChild(d); };
+    const grid = () => { const d = document.createElement("div"); d.className = "grid"; s.appendChild(d); return d; };
+    if (used.length) {
+      sect("Grams per printer per day");
+      s.appendChild(this.card({ type: "statistics-graph", title: "Filament used per day", entities: used, period: "day", days_to_show: 30, stat_types: ["change"], chart_type: "bar" }));
+    }
+    if (hum.length) {
+      sect("AMS humidity");
+      s.appendChild(this.card({ type: "statistics-graph", title: "Humidity in each AMS (dry filament below 40%)", entities: hum, period: "hour", days_to_show: 7, stat_types: ["mean"], chart_type: "line" }));
+    }
+    const g = grid();
+    if (hours.length) g.appendChild(this.card({ type: "entities", title: "Printer hours", entities: hours.map((h, i) => ({ entity: h.id, name: ps.find((p) => p.entities.includes(h)).name })) }));
+    g.appendChild(this.card({ type: "entities", title: "Usage", entities: [
+      { entity: "sensor.bambu_fleet_used_today", name: "Today" }, { entity: "sensor.bambu_fleet_used_week", name: "Last 7 days" },
+      { entity: "sensor.bambu_fleet_used_month", name: "Last 30 days" }, { entity: "sensor.bambu_fleet_used_year", name: "Last 12 months" }] }));
+  }
+  // ---------------------------------------------------------------- actions
+  call(d, s, data) { return this._hass.callService(d, s, data).catch((e) => console.error(e)); }
+  onClick(ev) {
+    const t = ev.composedPath().find((n) => n.dataset && (n.dataset.act || n.dataset.e || n.dataset.tabGo));
+    if (!t || t.disabled) return;
+    if (t.dataset.tabGo) { this.tab = t.dataset.tabGo; history.replaceState(null, "", "#" + this.tab); this.build(); return; }
+    if (t.dataset.e && !t.dataset.act) {
+      const e = new Event("hass-more-info", { bubbles: true, composed: true }); e.detail = { entityId: t.dataset.e }; this.dispatchEvent(e); return;
+    }
+    const id = t.dataset.id;
+    switch (t.dataset.act) {
+      case "press": this.call("button", "press", { entity_id: id }); break;
+      case "stop":
+        if (this.armed === "stop:" + t.dataset.p) { this.armed = ""; this.call("button", "press", { entity_id: id }); }
+        else { this.armed = "stop:" + t.dataset.p; setTimeout(() => { if (this.armed === "stop:" + t.dataset.p) { this.armed = ""; this.refresh(); } }, 4000); }
+        this.refresh(); break;
+      case "toggle": this.call("homeassistant", "toggle", { entity_id: id }); break;
+      case "select": this.call("select", "select_option", { entity_id: id, option: t.dataset.v }); break;
+      case "run": this.call("automation", "trigger", { entity_id: id }); break;
+      case "lights": this.call("light", t.dataset.v === "on" ? "turn_on" : "turn_off", { entity_id: this.fleet.printers.flatMap((p) => this.ents(p, "light").map((e) => e.id)) }); break;
+      case "refresh": this.fleet.printers.forEach((p) => { const b = this.ents(p, "button", "force_refresh")[0]; if (b) this.call("button", "press", { entity_id: b.id }); }); break;
+    }
+  }
+  onChange(ev) {
+    const t = ev.composedPath()[0];
+    if (!t.dataset) return;
+    if (t.dataset.act === "fan") {
+      const v = parseInt(t.value, 10);
+      this.call("fan", v ? "set_percentage" : "turn_off", v ? { entity_id: t.dataset.id, percentage: v } : { entity_id: t.dataset.id });
+    }
+    if (t.dataset.act === "number") this.call("number", "set_value", { entity_id: t.dataset.id, value: parseFloat(t.value) });
+  }
+}
+if (!customElements.get("bambu-fleet-panel")) customElements.define("bambu-fleet-panel", BambuFleetPanel);

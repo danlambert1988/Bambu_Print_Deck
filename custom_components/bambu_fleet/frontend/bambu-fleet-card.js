@@ -11,7 +11,7 @@
  * No dependencies: plain custom elements, SVG and CSS.
  */
 (() => {
-  const VERSION = "0.1.1";
+  const VERSION = "0.2.0";
   const SUMMARY = "sensor.bambu_fleet_filament_in_stock";
   // The summary sensor's id can carry an area prefix (sensor.office_bambu_fleet_...), so find it by what it holds.
   const findSummary = (hass, cfg) => {
@@ -154,7 +154,7 @@
       const ids = ["print_status", "print_progress", "remaining_time", "end_time", "current_layer", "total_layer_count", "task_name",
         "nozzle_temperature", "nozzle_target_temperature", "bed_temperature", "bed_target_temperature", "chamber_temperature",
         "cooling_fan_speed", "aux_fan_speed", "chamber_fan_speed", "heatbreak_fan_speed", "active_tray", "speed_profile"].map((k) => this.e(k));
-      ids.push(this.e("online", "binary_sensor"), this.e("hms_errors", "binary_sensor"));
+      ids.push(this.e("online", "binary_sensor"), this.e("hms_errors", "binary_sensor"), this.e("cover_image", "image"), this.e("gcode_file_downloaded"));
       const tr = this.trays().map((t) => { const s = this.st(t.id); return t.id + (s ? s.state + JSON.stringify([s.attributes.color, s.attributes.remain, s.attributes.active, s.attributes.empty]) : ""); });
       const hum = [1, 2, 3, 4].map((n) => this.val(this.e(`ams_${n}_humidity`)) + this.val(this.e(`ams_${n}_drying`, "binary_sensor")));
       return ids.map((i) => this.val(i)).join("|") + tr.join("|") + hum.join("|") + (COLOURS ? "c" : "");
@@ -217,6 +217,7 @@
       return `
         <div class="row between">
           <div class="row" style="min-width:0">
+            ${this.thumb(printing || paused)}
             <div style="min-width:0">
               <div class="title">${esc(this.config.name || this.config.printer.split("_")[0].toUpperCase())}</div>
               ${task && !["unknown", "unavailable", ""].includes(task) ? `<div class="small muted job" data-e="${P("task_name")}">${esc(task)}</div>` : ""}
@@ -257,6 +258,12 @@
         ${hms ? `<div class="alert" data-e="${this.e("hms_errors", "binary_sensor")}">⚠ Printer alert: ${esc(this.attr(this.e("hms_errors", "binary_sensor"), "1-Error", "tap for details"))}</div>` : ""}
         ${this.amsHtml(printing)}
       `;
+    }
+    thumb(active) {
+      const img = this.st(this.e("cover_image", "image"));
+      const dl = this.val(this.e("gcode_file_downloaded"));
+      if (!active || !img || !img.attributes.entity_picture || ["unavailable", "unknown"].includes(img.state) || dl === "off" || dl === "False") return "";
+      return `<img src="${img.attributes.entity_picture}" data-e="${img.entity_id}" onerror="this.remove()" style="width:46px;height:46px;border-radius:10px;object-fit:contain;background:rgba(127,127,127,.12);flex:none">`;
     }
     machine(m) {
       const nozGlow = m.noz > 60 ? Math.min(1, (m.noz - 40) / 220) : 0;

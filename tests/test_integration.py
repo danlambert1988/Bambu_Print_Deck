@@ -65,3 +65,19 @@ async def test_print_run_and_stock(hass: HomeAssistant):
     row = summ.attributes["colours"][0]
     assert row["full_rolls"] == 2 and row["part_rolls"] == 1 and row["part_g"] == 770
     assert summ.attributes["jobs"][0]["grams"] == 28.0 and summ.attributes["jobs"][0]["exact"]
+
+
+async def test_fleet_websocket(hass: HomeAssistant, hass_ws_client):
+    from homeassistant.setup import async_setup_component
+    await setup_printer(hass)
+    assert await async_setup_component(hass, "websocket_api", {})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
+    await hass.async_block_till_done()
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "bambu_fleet/fleet"})
+    msg = await ws.receive_json()
+    assert msg["success"]
+    p = msg["result"]["printers"][0]
+    assert p["prefix"] == "p1s_t" and p["name"] == "P1S"
+    assert any(e["id"] == "sensor.p1s_t_ams_1_tray_1" for e in p["entities"])

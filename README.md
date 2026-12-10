@@ -7,7 +7,12 @@ Bambu Fleet sits on top of the [Bambu Lab integration (ha-bambulab)](https://git
 * **Usage per colour**: grams used per Bambu colour (Charcoal, Jade White, …) per day, week, month and year, with trends, per printer and per print.
 * **Stock**: unopened rolls per colour, part rolls, and grams left on each part roll. When a brand new spool goes into an AMS, one roll comes out of stock automatically.
 * **A print log**: every print with its colours, grams and time.
-* **Dashboard cards** that load automatically: a live animated printer (hotend and bed glow while heating, fans and the feeding spool spin, the part grows), a stock card and a usage card. Every number opens Home Assistant's own history.
+* **Its own sidebar page**, added on install with nothing to set up. Four tabs:
+  * **Live**: every printer animated (hotend and bed glow while heating, fans and the feeding spool spin, the part grows), its camera, AMS slots with the spool in use highlighted and AMS humidity, plus fleet totals.
+  * **Controls**: pause, resume and stop (stop needs a second tap), lights, camera switches, speed profiles, fan sliders and any other control the printer exposes, plus your printer automations with on/off and run.
+  * **Filament**: stock, spools and the print log.
+  * **Stats**: usage by colour per day, week, month and year, grams per printer per day, AMS humidity history and printer hours.
+* **Dashboard cards** for your own dashboards, loaded automatically: a live animated printer (hotend and bed glow while heating, fans and the feeding spool spin, the part grows), a stock card and a usage card. Every number opens Home Assistant's own history.
 
 ## How usage is measured
 
@@ -20,7 +25,9 @@ Tip: put storage in each printer. Without it, usage comes from the AMS percentag
 1. Install and set up **Bambu Lab (ha-bambulab)** first.
 2. HACS → ⋮ → Custom repositories → add this repo as an **Integration**, then download *Bambu Fleet*. Or copy `custom_components/bambu_fleet` into your `config/custom_components` folder.
 3. Restart Home Assistant.
-4. Settings → Devices & services → Add integration → **Bambu Fleet**, and tick your printers.
+4. Settings → Devices & services → Add integration → **Bambu Fleet**, and tick your printers. **Bambu Fleet** appears in the sidebar.
+
+Printers in cloud mode only expose their light and camera to Home Assistant. For pause, stop, speed and fans, switch the printer to LAN Only with Developer Mode on.
 
 ## Cards
 

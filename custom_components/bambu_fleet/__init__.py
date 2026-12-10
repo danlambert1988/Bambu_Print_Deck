@@ -12,6 +12,7 @@ from pathlib import Path
 
 import voluptuous as vol
 
+from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
@@ -46,10 +47,12 @@ def resolve_printers(hass: HomeAssistant, entry_ids: list, names: dict) -> list:
     dreg = dr.async_get(hass)
     out = []
     for eid in entry_ids:
-        p = {"entry_id": eid, "trays": {}}
+        p = {"entry_id": eid, "trays": {}, "entities": []}
         for ent in er.async_entries_for_config_entry(reg, eid):
             if ent.platform != "bambu_lab" or ent.disabled_by:
                 continue
+            p["entities"].append({"id": ent.entity_id, "key": ent.translation_key or "",
+                                  "name": ent.name or ent.original_name or "", "cat": ent.entity_category or ""})
             if ent.translation_key in KEYS:
                 p[KEYS[ent.translation_key]] = ent.entity_id
                 if ent.translation_key == "print_status" and ent.device_id:
@@ -58,6 +61,11 @@ def resolve_printers(hass: HomeAssistant, entry_ids: list, names: dict) -> list:
             elif ent.translation_key in TRAYS:
                 p["trays"][ent.entity_id] = slot_label(ent.entity_id)
         if "status" in p:
+            if not p.get("device"):
+                src = hass.config_entries.async_get_entry(eid)
+                p["device"] = src.title if src else eid
+            p["prefix"] = p["status"].removeprefix("sensor.").removesuffix("_print_status")
+            p["model"] = str(p.get("device") or eid).split("_")[0].upper()
             out.append(p)
     # Default names: the model ("P1S"), plus the serial's last 4 when two printers share a model.
     models = [str(p.get("device") or p["entry_id"]).split("_")[0].upper() for p in out]
@@ -175,10 +183,24 @@ ADJUST = vol.Schema({vol.Required("spool_id"): cv.string, vol.Optional("remain_g
 
 
 CARD_URL = "/bambu_fleet_static"
+PANEL_URL = "bambu-fleet"
+
+
+@websocket_api.websocket_command({vol.Required("type"): "bambu_fleet/fleet"})
+@callback
+def ws_fleet(hass: HomeAssistant, connection, msg) -> None:
+    """The panel asks once: every tracked printer and every one of its ha-bambulab entities."""
+    fleets = list(hass.data.get(DOMAIN, {}).values())
+    printers = []
+    if fleets:
+        printers = [{"name": p["name"], "prefix": p["prefix"], "model": p["model"], "entry_id": p["entry_id"],
+                     "entities": p["entities"]} for p in fleets[0].printers]
+    connection.send_result(msg["id"], {"printers": printers, "summary": "sensor.bambu_fleet_filament_in_stock"})
 
 
 async def async_setup(hass: HomeAssistant, config) -> bool:
     """Serve the dashboard cards and load them on every dashboard, so there's no resource to add by hand."""
+    websocket_api.async_register_command(hass, ws_fleet)
     if getattr(hass, "http", None) is None:
         return True
     try:
@@ -189,6 +211,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
             [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "frontend"), False)])
         version = json.loads(await hass.async_add_executor_job((Path(__file__).parent / "manifest.json").read_text))["version"]
         add_extra_js_url(hass, f"{CARD_URL}/bambu-fleet-card.js?v={version}")
+        hass.data[f"{DOMAIN}_version"] = version
     except Exception:  # noqa: BLE001 - the cards are a convenience; the sensors work without them
         _LOGGER.exception("Bambu Fleet: could not register the dashboard cards")
     return True
@@ -227,9 +250,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.services.async_register(DOMAIN, "remove_stock", remove_stock, ADD_STOCK)
     hass.services.async_register(DOMAIN, "adjust_spool", adjust_spool, ADJUST)
 
+    await _register_panel(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
+
+
+async def _register_panel(hass: HomeAssistant) -> None:
+    """The Bambu Fleet sidebar page: Live, Controls, Filament, Stats. Finds every printer itself."""
+    if getattr(hass, "http", None) is None or "frontend" not in hass.config.components:
+        return
+    try:
+        from homeassistant.components import frontend, panel_custom
+
+        if PANEL_URL in hass.data.get(frontend.DATA_PANELS, {}):
+            return
+        version = hass.data.get(f"{DOMAIN}_version", "0")
+        await panel_custom.async_register_panel(
+            hass, webcomponent_name="bambu-fleet-panel", frontend_url_path=PANEL_URL,
+            module_url=f"{CARD_URL}/bambu-fleet-panel.js?v={version}", sidebar_title="Bambu Fleet",
+            sidebar_icon="mdi:printer-3d-nozzle", require_admin=False, embed_iframe=False,
+            config={"version": version})
+    except Exception:  # noqa: BLE001
+        _LOGGER.exception("Bambu Fleet: could not add the sidebar page")
 
 
 async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -243,6 +286,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         fleet.stop()
         await fleet.store.async_save(fleet.ledger.data)
     if not hass.data[DOMAIN]:
+        try:
+            from homeassistant.components import frontend
+            frontend.async_remove_panel(hass, PANEL_URL)
+        except Exception:  # noqa: BLE001
+            pass
         for s in ("add_stock", "remove_stock", "adjust_spool"):
             hass.services.async_remove(DOMAIN, s)
     return ok
