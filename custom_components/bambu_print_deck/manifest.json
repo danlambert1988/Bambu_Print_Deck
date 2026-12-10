@@ -1,12 +1,12 @@
 {
-  "domain": "bambu_fleet",
-  "name": "Bambu Fleet",
+  "domain": "bambu_print_deck",
+  "name": "Bambu Print Deck",
   "codeowners": [],
   "config_flow": true,
   "dependencies": [],
   "after_dependencies": ["bambu_lab", "http", "frontend", "panel_custom"],
-  "documentation": "https://github.com/danlambert1988/Bambu_Fleet",
-  "issue_tracker": "https://github.com/danlambert1988/Bambu_Fleet/issues",
+  "documentation": "https://github.com/danlambert1988/Bambu_Print_Deck",
+  "issue_tracker": "https://github.com/danlambert1988/Bambu_Print_Deck/issues",
   "iot_class": "calculated",
   "requirements": [],
   "version": "0.3.0"

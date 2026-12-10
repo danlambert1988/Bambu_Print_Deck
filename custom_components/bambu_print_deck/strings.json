@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Bambu Fleet",
+        "title": "Bambu Print Deck",
         "description": "Pick the Bambu Lab printers to track. They come from the Bambu Lab integration (ha-bambulab).",
         "data": {
           "printers": "Printers"
@@ -10,7 +10,7 @@
       },
       "automations": {
         "title": "Automations",
-        "description": "Bambu Fleet's built-in automations. Turn each one on or off later on the Bambu Fleet page, Controls tab.",
+        "description": "Bambu Print Deck's built-in automations. Turn each one on or off later on the Bambu Print Deck page, Controls tab.",
         "data": {
           "notify": "Phones to notify (leave empty for every phone with the Home Assistant app)",
           "fume_entity": "Fume extractor or fan to run while printing (optional)",
@@ -24,7 +24,7 @@
       "pick_one": "Pick at least one printer."
     },
     "abort": {
-      "single_instance_allowed": "Bambu Fleet is already set up. Use Configure to change printers.",
+      "single_instance_allowed": "Bambu Print Deck is already set up. Use Configure to change printers.",
       "no_printers": "No Bambu Lab printers found. Install and set up the Bambu Lab integration (ha-bambulab) first."
     }
   },
@@ -42,7 +42,7 @@
       },
       "automations": {
         "title": "Automations",
-        "description": "Bambu Fleet's built-in automations. Turn each one on or off later on the Bambu Fleet page, Controls tab.",
+        "description": "Bambu Print Deck's built-in automations. Turn each one on or off later on the Bambu Print Deck page, Controls tab.",
         "data": {
           "notify": "Phones to notify (leave empty for every phone with the Home Assistant app)",
           "fume_entity": "Fume extractor or fan to run while printing (optional)",

@@ -1,10 +1,10 @@
-/* Bambu Fleet cards for Home Assistant.
+/* Bambu Print Deck cards for Home Assistant.
  *
- *   type: custom:bambu-fleet-printer   printer: p1s_01p00a000000000   name: P1S
+ *   type: custom:print-deck-printer   printer: p1s_01p00a000000000   name: P1S
  *       Live printer: animated hotend, bed, fans, spool and toolhead, progress ring, temps, AMS slots.
- *   type: custom:bambu-fleet-stock     (entity: sensor.bambu_fleet_filament_in_stock)
+ *   type: custom:print-deck-stock     (entity: sensor.print_deck_filament_in_stock)
  *       Stock per colour (full rolls, part rolls, grams left), add/remove rolls, spool list, job log.
- *   type: custom:bambu-fleet-usage     (entity: sensor.bambu_fleet_filament_in_stock)
+ *   type: custom:print-deck-usage     (entity: sensor.print_deck_filament_in_stock)
  *       Usage by colour per day / week / month / year in g or kg, trends, per printer split.
  *
  * Every value is clickable and opens Home Assistant's own history / more-info dialog.
@@ -12,12 +12,12 @@
  */
 (() => {
   const VERSION = "0.3.0";
-  const SUMMARY = "sensor.bambu_fleet_filament_in_stock";
-  // The summary sensor's id can carry an area prefix (sensor.office_bambu_fleet_...), so find it by what it holds.
+  const SUMMARY = "sensor.print_deck_filament_in_stock";
+  // The summary sensor's id can carry an area prefix (sensor.office_bambu_print_deck_...), so find it by what it holds.
   const findSummary = (hass, cfg) => {
     if (cfg && cfg.entity) return cfg.entity;
     if (hass.states[SUMMARY]) return SUMMARY;
-    const id = Object.keys(hass.states).find((k) => k.startsWith("sensor.") && k.endsWith("bambu_fleet_filament_in_stock"))
+    const id = Object.keys(hass.states).find((k) => k.startsWith("sensor.") && k.endsWith("print_deck_filament_in_stock"))
       || Object.keys(hass.states).find((k) => { const a = hass.states[k].attributes; return a && a.colours && a.series && a.monthly; });
     return id || SUMMARY;
   };
@@ -34,7 +34,7 @@
   let COLOURS = null;  // "GFA01|000000FF" -> {name, code, type}
   const loadColours = () => {
     if (COLOURS) return Promise.resolve(COLOURS);
-    const urls = ["/bambu_fleet_static/bambu_colors.json", "/local/bambu/bambu_colors.json", "bambu_colors.json"];
+    const urls = ["/bambu_print_deck_static/bambu_colors.json", "/local/bambu/bambu_colors.json", "bambu_colors.json"];
     const tryUrl = (i) => i >= urls.length ? Promise.resolve({}) :
       fetch(urls[i]).then((r) => r.ok ? r.json() : Promise.reject()).catch(() => tryUrl(i + 1));
     return tryUrl(0).then((d) => {
@@ -392,7 +392,7 @@
     }
     render() {
       const s = this.st(this.ent);
-      if (!s) return `<div class="empty">Bambu Fleet isn't set up yet.<br><span class="small">Install the integration, restart Home Assistant, then add it under Settings → Devices &amp; services.</span></div>`;
+      if (!s) return `<div class="empty">Bambu Print Deck isn't set up yet.<br><span class="small">Install the integration, restart Home Assistant, then add it under Settings → Devices &amp; services.</span></div>`;
       const A = s.attributes;
       const rows = (A.colours || []).filter((r) => !this.ui.mat || r.material === this.ui.mat);
       const mats = [...new Set((A.colours || []).map((r) => r.material))].sort();
@@ -407,7 +407,7 @@
           <div class="tile" data-e="${this.ent}"><span class="small muted">In stock</span><b>${grams(num(s.state), "kg")}</b></div>
           <div class="tile"><span class="small muted">Unopened rolls</span><b>${A.full_rolls || 0}</b></div>
           <div class="tile"><span class="small muted">Part rolls</span><b>${A.part_rolls || 0}</b></div>
-          <div class="tile" data-e="sensor.bambu_fleet_used_month"><span class="small muted">Used 30 days</span><b>${grams(num(this.val("sensor.bambu_fleet_used_month")), "auto")}</b></div>
+          <div class="tile" data-e="sensor.print_deck_used_month"><span class="small muted">Used 30 days</span><b>${grams(num(this.val("sensor.print_deck_used_month")), "auto")}</b></div>
         </div>
         ${this.ui.tab === "stock" ? this.stockTab(A, rows, mats, lowSet) : this.ui.tab === "spools" ? this.spoolTab(A) : this.jobTab(A)}
       `;
@@ -448,7 +448,7 @@
         ${lowSet.size ? `<div class="small" style="margin-top:8px;color:var(--bf-red)">Red edge: you've used it this month, have no unopened rolls and under 250 g left.</div>` : ""}`
         : `<div class="empty">No filament yet. Add your unopened rolls with “+ Add filament”. Spools in your AMS appear here on their own.</div>`}`;
     }
-    colourEnt(key) { const id = "sensor.bambu_fleet_used_" + key; return this.st(id) ? `data-e="${id}"` : ""; }
+    colourEnt(key) { const id = "sensor.print_deck_used_" + key; return this.st(id) ? `data-e="${id}"` : ""; }
     spoolTab(A) {
       const sp = A.spools || [];
       if (!sp.length) return `<div class="empty">No spools seen yet. Load a spool in an AMS and it shows up here.</div>`;
@@ -498,17 +498,17 @@
       const q = (sel) => this.shadowRoot.querySelector(sel);
       if (a === "tab") { this.ui.tab = d.v; this.ui.edit = ""; this.rerender(); }
       if (a === "toggleAdd") { this.ui.add = !this.ui.add; this.rerender(); }
-      if (a === "roll" && row) this.call("bambu_fleet", d.d === "1" ? "add_stock" : "remove_stock", { material: row.material, colour: row.colour, rolls: 1, roll_g: row.roll_g || 1000 });
+      if (a === "roll" && row) this.call("bambu_print_deck", d.d === "1" ? "add_stock" : "remove_stock", { material: row.material, colour: row.colour, rolls: 1, roll_g: row.roll_g || 1000 });
       if (a === "add") {
         const mat = this.ui.addMat === "__other" ? (q("#addMatName") || {}).value : (this.ui.addMat || q(".addbox select").value);
         const col = (q("#addCol") || {}).value;
         if (!mat || !col) return;
-        this.call("bambu_fleet", "add_stock", { material: mat.trim(), colour: col.trim(), rolls: num(q("#addN").value, 1), roll_g: num(q("#addG").value, 1000) });
+        this.call("bambu_print_deck", "add_stock", { material: mat.trim(), colour: col.trim(), rolls: num(q("#addN").value, 1), roll_g: num(q("#addG").value, 1000) });
         this.ui.add = false; this.rerender();
       }
       if (a === "edit") { this.ui.edit = d.id; this.rerender(); }
-      if (a === "saveSpool") { const v = q("#eg").value; if (v !== "") this.call("bambu_fleet", "adjust_spool", { spool_id: d.id, remain_g: num(v) }); this.ui.edit = ""; this.rerender(); }
-      if (a === "finish") { this.call("bambu_fleet", "adjust_spool", { spool_id: d.id, finished: true }); this.ui.edit = ""; this.rerender(); }
+      if (a === "saveSpool") { const v = q("#eg").value; if (v !== "") this.call("bambu_print_deck", "adjust_spool", { spool_id: d.id, remain_g: num(v) }); this.ui.edit = ""; this.rerender(); }
+      if (a === "finish") { this.call("bambu_print_deck", "adjust_spool", { spool_id: d.id, finished: true }); this.ui.edit = ""; this.rerender(); }
     }
     getCardSize() { return 10; }
   }
@@ -565,7 +565,7 @@
     }
     render() {
       const s = this.st(this.ent);
-      if (!s) return `<div class="empty">Bambu Fleet isn't set up yet.</div>`;
+      if (!s) return `<div class="empty">Bambu Print Deck isn't set up yet.</div>`;
       const A = s.attributes;
       const B = this.buckets(A);
       const top = B.cols.slice(0, 9);
@@ -582,7 +582,7 @@
       const trend = prev > 0 ? Math.round((last - prev) / prev * 100) : null;
       const sumCol = top.map((c) => ({ ...c, t: c.g.reduce((a, b) => a + b, 0) })).filter((c) => c.t > 0).sort((a, b) => b.t - a.t);
       const tot = sumCol.reduce((a, c) => a + c.t, 0);
-      const W7 = this.st("sensor.bambu_fleet_used_week"), W30 = this.st("sensor.bambu_fleet_used_month"), WY = this.st("sensor.bambu_fleet_used_year");
+      const W7 = this.st("sensor.print_deck_used_week"), W30 = this.st("sensor.print_deck_used_month"), WY = this.st("sensor.print_deck_used_year");
       const byPrinter = (W30 && W30.attributes.by_printer) || {};
       const pMax = Math.max(1, ...Object.values(byPrinter));
       const hv = this.ui.hover;
@@ -596,10 +596,10 @@
           </div>
         </div>
         <div class="kpis">
-          <div class="tile" data-e="sensor.bambu_fleet_used_today"><span class="small muted">Today</span><b>${fmt(num(this.val("sensor.bambu_fleet_used_today")))}</b></div>
-          <div class="tile" data-e="sensor.bambu_fleet_used_week"><span class="small muted">7 days</span><b>${fmt(num(W7 && W7.state))}</b></div>
-          <div class="tile" data-e="sensor.bambu_fleet_used_month"><span class="small muted">30 days</span><b>${fmt(num(W30 && W30.state))}</b></div>
-          <div class="tile" data-e="sensor.bambu_fleet_used_year"><span class="small muted">12 months</span><b>${fmt(num(WY && WY.state))}</b></div>
+          <div class="tile" data-e="sensor.print_deck_used_today"><span class="small muted">Today</span><b>${fmt(num(this.val("sensor.print_deck_used_today")))}</b></div>
+          <div class="tile" data-e="sensor.print_deck_used_week"><span class="small muted">7 days</span><b>${fmt(num(W7 && W7.state))}</b></div>
+          <div class="tile" data-e="sensor.print_deck_used_month"><span class="small muted">30 days</span><b>${fmt(num(W30 && W30.state))}</b></div>
+          <div class="tile" data-e="sensor.print_deck_used_year"><span class="small muted">12 months</span><b>${fmt(num(WY && WY.state))}</b></div>
         </div>
         <div class="chart">
           <svg viewBox="0 0 ${W} ${H + 24}">
@@ -625,7 +625,7 @@
           <div>
             <div class="small muted" style="margin-bottom:6px">Most used colours (${{ day: "30 days", week: "12 weeks", month: "12 months", year: "all years" }[this.ui.period]})</div>
             ${sumCol.length ? `<div class="lead">${sumCol.map((c) => `
-              <div class="lr" ${c.key !== "other" && this.st("sensor.bambu_fleet_used_" + c.key) ? `data-e="sensor.bambu_fleet_used_${c.key}"` : ""}>
+              <div class="lr" ${c.key !== "other" && this.st("sensor.print_deck_used_" + c.key) ? `data-e="sensor.print_deck_used_${c.key}"` : ""}>
                 <span class="sw" style="background:${c.hex}"></span>
                 <div style="min-width:0"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</div><div class="bar"><i style="width:${(c.t / sumCol[0].t) * 100}%;background:${c.hex}"></i></div></div>
                 <b class="n" style="text-align:right">${fmt(c.t)}</b><span class="muted small" style="text-align:right">${Math.round(c.t / tot * 100)}%</span>
@@ -651,14 +651,14 @@
   }
 
   const define = (n, c) => { if (!customElements.get(n)) customElements.define(n, c); };
-  define("bambu-fleet-printer", PrinterCard);
-  define("bambu-fleet-stock", StockCard);
-  define("bambu-fleet-usage", UsageCard);
+  define("print-deck-printer", PrinterCard);
+  define("print-deck-stock", StockCard);
+  define("print-deck-usage", UsageCard);
   window.customCards = window.customCards || [];
-  [["bambu-fleet-printer", "Bambu Fleet printer", "Live animated printer with AMS slots"],
-   ["bambu-fleet-stock", "Bambu Fleet filament stock", "Rolls, spools and print log"],
-   ["bambu-fleet-usage", "Bambu Fleet usage", "Filament used by colour, day to year"]].forEach(([type, name, description]) => {
+  [["print-deck-printer", "Bambu Print Deck printer", "Live animated printer with AMS slots"],
+   ["print-deck-stock", "Bambu Print Deck filament stock", "Rolls, spools and print log"],
+   ["print-deck-usage", "Bambu Print Deck usage", "Filament used by colour, day to year"]].forEach(([type, name, description]) => {
     if (!window.customCards.find((c) => c.type === type)) window.customCards.push({ type, name, description, preview: false });
   });
-  console.info(`%c BAMBU-FLEET %c ${VERSION} `, "background:#00ae42;color:#fff;font-weight:700", "background:#222;color:#fff");
+  console.info(`%c PRINT-DECK %c ${VERSION} `, "background:#00ae42;color:#fff;font-weight:700", "background:#222;color:#fff");
 })();

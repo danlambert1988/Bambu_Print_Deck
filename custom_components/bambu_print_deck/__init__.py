@@ -1,4 +1,4 @@
-"""Bambu Fleet: filament usage, spools and stock across every Bambu Lab printer in Home Assistant.
+"""Bambu Print Deck: filament usage, spools and stock across every Bambu Lab printer in Home Assistant.
 
 Builds on the ha-bambulab integration (bambu_lab): it reads that integration's entities and never talks
 to a printer itself.
@@ -181,7 +181,7 @@ class Fleet:
         try:
             fn(*args)
         except Exception:  # noqa: BLE001 - an automation must never stop the filament ledger
-            _LOGGER.exception("Bambu Fleet automation failed")
+            _LOGGER.exception("Bambu Print Deck automation failed")
 
     @callback
     def _midnight(self, _now) -> None:
@@ -196,11 +196,11 @@ ADJUST = vol.Schema({vol.Required("spool_id"): cv.string, vol.Optional("remain_g
                      vol.Optional("finished", default=False): cv.boolean})
 
 
-CARD_URL = "/bambu_fleet_static"
-PANEL_URL = "bambu-fleet"
+CARD_URL = "/bambu_print_deck_static"
+PANEL_URL = "print-deck"
 
 
-@websocket_api.websocket_command({vol.Required("type"): "bambu_fleet/fleet"})
+@websocket_api.websocket_command({vol.Required("type"): "bambu_print_deck/fleet"})
 @callback
 def ws_fleet(hass: HomeAssistant, connection, msg) -> None:
     """The panel asks once: every tracked printer and every one of its ha-bambulab entities."""
@@ -209,7 +209,7 @@ def ws_fleet(hass: HomeAssistant, connection, msg) -> None:
     if fleets:
         printers = [{"name": p["name"], "prefix": p["prefix"], "model": p["model"], "entry_id": p["entry_id"],
                      "entities": p["entities"]} for p in fleets[0].printers]
-    connection.send_result(msg["id"], {"printers": printers, "summary": "sensor.bambu_fleet_filament_in_stock"})
+    connection.send_result(msg["id"], {"printers": printers, "summary": "sensor.print_deck_filament_in_stock"})
 
 
 async def async_setup(hass: HomeAssistant, config) -> bool:
@@ -224,17 +224,17 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
         await hass.http.async_register_static_paths(
             [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "frontend"), False)])
         version = json.loads(await hass.async_add_executor_job((Path(__file__).parent / "manifest.json").read_text))["version"]
-        add_extra_js_url(hass, f"{CARD_URL}/bambu-fleet-card.js?v={version}")
+        add_extra_js_url(hass, f"{CARD_URL}/print-deck-card.js?v={version}")
         hass.data[f"{DOMAIN}_version"] = version
     except Exception:  # noqa: BLE001 - the cards are a convenience; the sensors work without them
-        _LOGGER.exception("Bambu Fleet: could not register the dashboard cards")
+        _LOGGER.exception("Bambu Print Deck: could not register the dashboard cards")
     return True
 
 
 def _fleet(hass: HomeAssistant) -> Fleet:
     fleets = list(hass.data.get(DOMAIN, {}).values())
     if not fleets:
-        raise vol.Invalid("Bambu Fleet is not set up")
+        raise vol.Invalid("Bambu Print Deck is not set up")
     return fleets[0]
 
 
@@ -271,7 +271,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _register_panel(hass: HomeAssistant) -> None:
-    """The Bambu Fleet sidebar page: Live, Controls, Filament, Stats. Finds every printer itself."""
+    """The Bambu Print Deck sidebar page: Live, Controls, Filament, Stats. Finds every printer itself."""
     if getattr(hass, "http", None) is None or "frontend" not in hass.config.components:
         return
     try:
@@ -281,12 +281,12 @@ async def _register_panel(hass: HomeAssistant) -> None:
             return
         version = hass.data.get(f"{DOMAIN}_version", "0")
         await panel_custom.async_register_panel(
-            hass, webcomponent_name="bambu-fleet-panel", frontend_url_path=PANEL_URL,
-            module_url=f"{CARD_URL}/bambu-fleet-panel.js?v={version}", sidebar_title="Bambu Fleet",
+            hass, webcomponent_name="print-deck-panel", frontend_url_path=PANEL_URL,
+            module_url=f"{CARD_URL}/print-deck-panel.js?v={version}", sidebar_title="Bambu Print Deck",
             sidebar_icon="mdi:printer-3d-nozzle", require_admin=False, embed_iframe=False,
             config={"version": version})
     except Exception:  # noqa: BLE001
-        _LOGGER.exception("Bambu Fleet: could not add the sidebar page")
+        _LOGGER.exception("Bambu Print Deck: could not add the sidebar page")
 
 
 async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:

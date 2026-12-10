@@ -1,4 +1,4 @@
-"""One switch per built-in automation, so each can be turned on and off from the Bambu Fleet page."""
+"""One switch per built-in automation, so each can be turned on and off from the Bambu Print Deck page."""
 from __future__ import annotations
 
 from homeassistant.components.switch import SwitchEntity
@@ -34,10 +34,10 @@ class AutoSwitch(SwitchEntity):
         self._attr_name = name
         self._attr_icon = ICONS.get(key)
         self._attr_unique_id = f"{fleet.entry.entry_id}_auto_{key}"
-        self.entity_id = f"switch.bambu_fleet_auto_{key}"
+        self.entity_id = f"switch.print_deck_auto_{key}"
         self.desc = desc
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, fleet.entry.entry_id)}, name="Bambu Fleet",
-                                            manufacturer="Bambu Fleet", model="Filament ledger")
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, fleet.entry.entry_id)}, name="Bambu Print Deck",
+                                            manufacturer="Bambu Print Deck", model="Filament ledger")
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_UPDATE, self.async_write_ha_state))
@@ -48,7 +48,7 @@ class AutoSwitch(SwitchEntity):
 
     @property
     def extra_state_attributes(self):
-        a = {"description": self.desc, "last_ran": self.fleet.autos.data[self.key].get("last"), "bambu_fleet_auto": True}
+        a = {"description": self.desc, "last_ran": self.fleet.autos.data[self.key].get("last"), "bambu_print_deck_auto": True}
         if self.key == "fume":
             a["needs_setup"] = not self.fleet.autos.opts.get(CONF_FUME)
         if self.key in ("finished", "failed", "first_layer", "spool_low", "humidity"):

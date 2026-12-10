@@ -4,11 +4,11 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "custom_components" / "bambu_fleet"))
+sys.path.insert(0, str(ROOT / "custom_components" / "bambu_print_deck"))
 
 from ledger import Colours, Ledger, read_tray  # noqa: E402
 
-COLOURS = Colours(json.loads((ROOT / "custom_components" / "bambu_fleet" / "frontend" / "bambu_colors.json").read_text()))
+COLOURS = Colours(json.loads((ROOT / "custom_components" / "bambu_print_deck" / "frontend" / "bambu_colors.json").read_text()))
 T0 = dt.datetime(2026, 12, 10, 9, 0)
 
 

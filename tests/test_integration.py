@@ -1,4 +1,4 @@
-"""End-to-end in a real Home Assistant core: fake ha-bambulab entities, Bambu Fleet set up through its
+"""End-to-end in a real Home Assistant core: fake ha-bambulab entities, Bambu Print Deck set up through its
 config flow, one print run, stock services. Needs pytest-homeassistant-custom-component."""
 import pytest
 
@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant  # noqa: E402
 from homeassistant.helpers import entity_registry as er  # noqa: E402
 from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: E402
 
-DOMAIN = "bambu_fleet"
+DOMAIN = "bambu_print_deck"
 
 
 @pytest.fixture(autouse=True)
@@ -56,14 +56,14 @@ async def test_print_run_and_stock(hass: HomeAssistant):
     hass.states.async_set("sensor.p1s_t_print_status", "finish")
     await hass.async_block_till_done()
 
-    used = hass.states.get("sensor.bambu_fleet_used_bambu_pla_matte_charcoal")
+    used = hass.states.get("sensor.print_deck_used_bambu_pla_matte_charcoal")
     assert used is not None and float(used.state) == 28.0
-    assert float(hass.states.get("sensor.bambu_fleet_used_today").state) == 28.0
+    assert float(hass.states.get("sensor.print_deck_used_today").state) == 28.0
 
     await hass.services.async_call(DOMAIN, "add_stock", {"material": "Bambu PLA Matte", "colour": "Charcoal",
                                                          "rolls": 2}, blocking=True)
     await hass.async_block_till_done()
-    summ = hass.states.get("sensor.bambu_fleet_filament_in_stock")
+    summ = hass.states.get("sensor.print_deck_filament_in_stock")
     row = summ.attributes["colours"][0]
     assert row["full_rolls"] == 2 and row["part_rolls"] == 1 and row["part_g"] == 770
     assert summ.attributes["jobs"][0]["grams"] == 28.0 and summ.attributes["jobs"][0]["exact"]
@@ -78,7 +78,7 @@ async def test_fleet_websocket(hass: HomeAssistant, hass_ws_client):
     await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await hass.async_block_till_done()
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "bambu_fleet/fleet"})
+    await ws.send_json({"id": 1, "type": "bambu_print_deck/fleet"})
     msg = await ws.receive_json()
     assert msg["success"]
     p = msg["result"]["printers"][0]
@@ -98,18 +98,18 @@ async def test_automations(hass: HomeAssistant):
     await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await hass.async_block_till_done()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    assert hass.states.get("switch.bambu_fleet_auto_finished").state == "on"
-    assert hass.states.get("switch.bambu_fleet_auto_fume").state == "off"
+    assert hass.states.get("switch.print_deck_auto_finished").state == "on"
+    assert hass.states.get("switch.print_deck_auto_fume").state == "off"
     hass.config_entries.async_update_entry(entry, options={**entry.options, "fume_entity": "input_boolean.extractor", "fume_off_minutes": 0})
     await hass.async_block_till_done()
-    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.bambu_fleet_auto_fume"}, blocking=True)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.print_deck_auto_fume"}, blocking=True)
     hass.states.async_set("sensor.p1s_t_print_status", "running")
     await hass.async_block_till_done()
     assert hass.states.get("input_boolean.extractor").state == "on"
     hass.states.async_set("sensor.p1s_t_print_status", "finish")
     await hass.async_block_till_done()
     assert calls and "finished" in calls[-1]["title"]
-    assert hass.states.get("switch.bambu_fleet_auto_finished").attributes["last_ran"]
+    assert hass.states.get("switch.print_deck_auto_finished").attributes["last_ran"]
 
 
 async def test_options_flow(hass: HomeAssistant):
@@ -128,4 +128,4 @@ async def test_options_flow(hass: HomeAssistant):
     assert r["type"] == "create_entry"
     await hass.async_block_till_done()
     assert entry.options["names"] == {"src1": "Big P1S"} and entry.options["low_spool_pct"] == 15
-    assert "Big P1S" in hass.states.get("sensor.bambu_fleet_p1s_used").attributes["friendly_name"]
+    assert "Big P1S" in hass.states.get("sensor.print_deck_p1s_used").attributes["friendly_name"]

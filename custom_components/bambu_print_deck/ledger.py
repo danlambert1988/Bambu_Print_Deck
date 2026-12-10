@@ -1,4 +1,4 @@
-"""Bambu Fleet ledger: spools, filament usage and stock. Pure Python, no Home Assistant imports, so it is
+"""Bambu Print Deck ledger: spools, filament usage and stock. Pure Python, no Home Assistant imports, so it is
 tested on its own (tests/test_ledger.py).
 
 How usage is measured
@@ -86,7 +86,7 @@ def read_tray(attrs: dict) -> Optional[dict]:
 
 
 class Ledger:
-    """All Bambu Fleet state, as one JSON-able dict (self.data), saved by the integration."""
+    """All Bambu Print Deck state, as one JSON-able dict (self.data), saved by the integration."""
 
     def __init__(self, colours: Colours, data: Optional[dict] = None):
         self.colours = colours

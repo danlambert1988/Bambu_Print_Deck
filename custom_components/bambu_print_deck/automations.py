@@ -1,5 +1,5 @@
-"""Bambu Fleet's built-in automations. Each one is a switch (switch.bambu_fleet_auto_<key>) so it can be turned
-on and off from the Bambu Fleet page; settings (who to notify, which extractor) live in the integration's
+"""Bambu Print Deck's built-in automations. Each one is a switch (switch.print_deck_auto_<key>) so it can be turned
+on and off from the Bambu Print Deck page; settings (who to notify, which extractor) live in the integration's
 options. Nothing here needs a YAML automation."""
 from __future__ import annotations
 
@@ -84,14 +84,14 @@ class FleetAutomations:
 
     def _svc(self, domain: str, service: str, data: dict) -> None:
         if not self.hass.services.has_service(domain, service):
-            _LOGGER.warning("Bambu Fleet: %s.%s is not available", domain, service)
+            _LOGGER.warning("Bambu Print Deck: %s.%s is not available", domain, service)
             return
 
         async def run() -> None:
             try:
                 await self.hass.services.async_call(domain, service, data, blocking=True)
             except Exception as err:  # noqa: BLE001
-                _LOGGER.warning("Bambu Fleet: %s.%s failed: %s", domain, service, err)
+                _LOGGER.warning("Bambu Print Deck: %s.%s failed: %s", domain, service, err)
 
         self.hass.async_create_task(run())
 

@@ -1,9 +1,9 @@
-DOMAIN = "bambu_fleet"
+DOMAIN = "bambu_print_deck"
 SOURCE_DOMAIN = "bambu_lab"            # the ha-bambulab integration this builds on
 CONF_PRINTERS = "printers"             # list of ha-bambulab config entry ids
 CONF_NAMES = "names"                   # {entry_id: friendly name}
 STORE_VERSION = 1
-SIGNAL_UPDATE = "bambu_fleet_update"
-SIGNAL_NEW_COLOUR = "bambu_fleet_new_colour"
+SIGNAL_UPDATE = "bambu_print_deck_update"
+SIGNAL_NEW_COLOUR = "bambu_print_deck_new_colour"
 PRINTING = {"running", "pause", "prepare", "slicing", "init"}
 ENDED = {"finish", "failed", "idle"}

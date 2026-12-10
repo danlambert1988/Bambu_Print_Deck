@@ -1,11 +1,11 @@
-"""Bambu Fleet sensors.
+"""Bambu Print Deck sensors.
 
-  sensor.bambu_fleet_filament        grams in stock (unopened + part rolls); attributes carry everything the
+  sensor.print_deck_filament        grams in stock (unopened + part rolls); attributes carry everything the
                                      dashboard needs: per-colour summary, spools, jobs, daily series
-  sensor.bambu_fleet_used_today/_week/_month/_year
-  sensor.bambu_fleet_used_<colour>   running total per colour (total_increasing, so HA long-term
+  sensor.print_deck_used_today/_week/_month/_year
+  sensor.print_deck_used_<colour>   running total per colour (total_increasing, so HA long-term
                                      statistics give hourly/daily/monthly change for free)
-  sensor.bambu_fleet_<printer>_used  running total per printer
+  sensor.print_deck_<printer>_used  running total per printer
 """
 from __future__ import annotations
 
@@ -44,8 +44,8 @@ class Base(SensorEntity):
 
     def __init__(self, fleet):
         self.fleet = fleet
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, fleet.entry.entry_id)}, name="Bambu Fleet",
-                                            manufacturer="Bambu Fleet", model="Filament ledger")
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, fleet.entry.entry_id)}, name="Bambu Print Deck",
+                                            manufacturer="Bambu Print Deck", model="Filament ledger")
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_UPDATE, self.async_write_ha_state))
@@ -71,7 +71,7 @@ class Summary(Grams):
     def __init__(self, fleet):
         super().__init__(fleet)
         self._attr_unique_id = f"{fleet.entry.entry_id}_filament"
-        self.entity_id = "sensor.bambu_fleet_filament_in_stock"
+        self.entity_id = "sensor.print_deck_filament_in_stock"
 
     @property
     def native_value(self):
@@ -108,7 +108,7 @@ class Window(Grams):
         self.days = days
         self._attr_name = "Used " + ("today" if days == 1 else "last %d days" % days)
         self._attr_unique_id = f"{fleet.entry.entry_id}_used_{name}"
-        self.entity_id = f"sensor.bambu_fleet_used_{name}"
+        self.entity_id = f"sensor.print_deck_used_{name}"
 
     @property
     def native_value(self):
@@ -132,7 +132,7 @@ class ColourUsed(Grams):
         info = fleet.ledger.data["colour_info"].get(key, {})
         self._attr_name = "Used %s %s" % (info.get("material", "").replace("Bambu ", ""), info.get("colour", key))
         self._attr_unique_id = f"{fleet.entry.entry_id}_colour_{key}"
-        self.entity_id = f"sensor.bambu_fleet_used_{key}"
+        self.entity_id = f"sensor.print_deck_used_{key}"
 
     @property
     def native_value(self):
@@ -154,7 +154,7 @@ class PrinterUsed(Grams):
         self.printer = printer
         self._attr_name = f"{printer} filament used"
         self._attr_unique_id = f"{fleet.entry.entry_id}_printer_{source_entry}"   # stable if the name changes
-        self.entity_id = f"sensor.bambu_fleet_{slug(printer)}_used"
+        self.entity_id = f"sensor.print_deck_{slug(printer)}_used"
 
     @property
     def native_value(self):

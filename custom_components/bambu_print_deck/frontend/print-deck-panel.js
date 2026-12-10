@@ -1,6 +1,6 @@
-/* Bambu Fleet sidebar page: Live, Controls, Filament, Stats.
- * Finds every printer and every ha-bambulab entity itself (websocket bambu_fleet/fleet), so there is
- * nothing to configure. Uses the Bambu Fleet cards and Home Assistant's own cards (cameras, graphs).
+/* Bambu Print Deck sidebar page: Live, Controls, Filament, Stats.
+ * Finds every printer and every ha-bambulab entity itself (websocket bambu_print_deck/fleet), so there is
+ * nothing to configure. Uses the Bambu Print Deck cards and Home Assistant's own cards (cameras, graphs).
  */
 const TABS = [
   ["live", "Live", "mdi:printer-3d"],
@@ -81,7 +81,7 @@ const CSS = `
   .fade { animation: fade .25s ease; } @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
 `;
 
-class BambuFleetPanel extends HTMLElement {
+class PrintDeckPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -108,9 +108,9 @@ class BambuFleetPanel extends HTMLElement {
   }
   async start() {
     const v = (this._panel && this._panel.config && this._panel.config.version) || "0";
-    try { await import(`/bambu_fleet_static/bambu-fleet-card.js?v=${v}`); } catch (e) { console.error("Bambu Fleet cards", e); }
+    try { await import(`/bambu_print_deck_static/print-deck-card.js?v=${v}`); } catch (e) { console.error("Bambu Print Deck cards", e); }
     try { this.helpers = await window.loadCardHelpers(); } catch (e) { this.helpers = null; }
-    try { this.fleet = await this._hass.callWS({ type: "bambu_fleet/fleet" }); } catch (e) { this.fleet = { printers: [], error: String(e.message || e) }; }
+    try { this.fleet = await this._hass.callWS({ type: "bambu_print_deck/fleet" }); } catch (e) { this.fleet = { printers: [], error: String(e.message || e) }; }
     this.build();
   }
   // ---------------------------------------------------------------- lookups
@@ -118,8 +118,8 @@ class BambuFleetPanel extends HTMLElement {
   val(id, d = "") { const s = this.st(id); return s ? s.state : d; }
   ents(p, domain, key) { return p.entities.filter((e) => e.id.startsWith(domain + ".") && (key === undefined || e.key === key || e.id.endsWith("_" + key))); }
   one(p, domain, key) { const e = this.ents(p, domain, key)[0]; return e ? e.id : `${domain}.${p.prefix}_${key}`; }
-  summary() { const id = this.fleet.summary; if (this.st(id)) return id; return Object.keys(this._hass.states).find((k) => k.endsWith("bambu_fleet_filament_in_stock")) || id; }
-  builtins() { return Object.keys(this._hass.states).filter((id) => id.startsWith("switch.") && this.st(id).attributes.bambu_fleet_auto).sort(); }
+  summary() { const id = this.fleet.summary; if (this.st(id)) return id; return Object.keys(this._hass.states).find((k) => k.endsWith("print_deck_filament_in_stock")) || id; }
+  builtins() { return Object.keys(this._hass.states).filter((id) => id.startsWith("switch.") && this.st(id).attributes.bambu_print_deck_auto).sort(); }
   autos() { return Object.keys(this._hass.states).filter((id) => id.startsWith("automation.") && (AUTO_RX.test(id) || AUTO_RX.test(this.st(id).attributes.friendly_name || ""))).sort(); }
   signature() {
     // Only things the panel itself draws (cards update themselves).
@@ -136,12 +136,12 @@ class BambuFleetPanel extends HTMLElement {
   // ---------------------------------------------------------------- layout
   build() {
     if (!this._hass) return;
-    const logo = "/api/brands/integration/bambu_fleet/icon.png";
+    const logo = "/api/brands/integration/bambu_print_deck/icon.png";
     this.shadowRoot.innerHTML = `<style>${CSS}</style>
       <div class="top">
         <div class="bar">
           <ha-menu-button></ha-menu-button>
-          <h1><img src="${logo}" onerror="this.style.display='none'" alt="">Bambu Fleet</h1>
+          <h1><img src="${logo}" onerror="this.style.display='none'" alt="">Bambu Print Deck</h1>
         </div>
         <div class="tabs">${TABS.map(([k, l, i]) => `<button class="tab ${this.tab === k ? "sel" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</div>
       </div>
@@ -160,7 +160,7 @@ class BambuFleetPanel extends HTMLElement {
     this.cards = [];
     if (!this.fleet) { main.innerHTML = `<div class="empty">Loading…</div>`; return; }
     if (!this.fleet.printers.length) {
-      main.innerHTML = `<div class="empty">No printers yet.<br><span class="small">${this.fleet.error ? esc(this.fleet.error) : "Open Settings → Devices &amp; services → Bambu Fleet → Configure and tick your printers."}</span></div>`;
+      main.innerHTML = `<div class="empty">No printers yet.<br><span class="small">${this.fleet.error ? esc(this.fleet.error) : "Open Settings → Devices &amp; services → Bambu Print Deck → Configure and tick your printers."}</span></div>`;
       return;
     }
     main.innerHTML = `<div class="fade" id="tab"></div>`;
@@ -189,13 +189,13 @@ class BambuFleetPanel extends HTMLElement {
     const sum = this.st(this.summary());
     const A = sum ? sum.attributes : {};
     const low = (A.low || []).length;
-    const today = parseFloat(this.val("sensor.bambu_fleet_used_today", "0")) || 0;
+    const today = parseFloat(this.val("sensor.print_deck_used_today", "0")) || 0;
     const fmtH = (h) => (h >= 1 ? Math.floor(h) + "h " : "") + Math.round((h % 1) * 60) + "m";
     const offline = ps.filter((p) => this.val(this.one(p, "binary_sensor", "online")) === "off").length;
     return `
       <div class="stat"><div class="l">Printing</div><div class="v">${printing.length} / ${ps.length}</div><div class="s">${offline ? offline + " offline" : "all online"}</div></div>
       <div class="stat" ${next ? `data-e="sensor.${next.p.prefix}_remaining_time"` : ""}><div class="l">Next to finish</div><div class="v">${next ? fmtH(next.h) : "–"}</div><div class="s">${next ? esc(next.p.name) : "nothing printing"}</div></div>
-      <div class="stat" data-e="sensor.bambu_fleet_used_today"><div class="l">Used today</div><div class="v">${Math.round(today)} g</div><div class="s">all printers</div></div>
+      <div class="stat" data-e="sensor.print_deck_used_today"><div class="l">Used today</div><div class="v">${Math.round(today)} g</div><div class="s">all printers</div></div>
       <div class="stat" ${sum ? `data-e="${sum.entity_id}"` : ""}><div class="l">Filament in stock</div><div class="v">${sum ? (parseFloat(sum.state) / 1000).toFixed(1) + " kg" : "–"}</div><div class="s">${sum ? (A.full_rolls || 0) + " unopened · " + (A.part_rolls || 0) + " part rolls" : ""}</div></div>
       <div class="stat" data-tab-go="filament"><div class="l">Running low</div><div class="v" style="color:${low ? "var(--bf-red)" : "inherit"}">${low}</div><div class="s">${low ? "colours to reorder" : "nothing to reorder"}</div></div>`;
   }
@@ -205,7 +205,7 @@ class BambuFleetPanel extends HTMLElement {
     this.fleet.printers.forEach((p) => {
       const col = document.createElement("div");
       col.className = "stack";
-      col.appendChild(this.card({ type: "custom:bambu-fleet-printer", printer: p.prefix, name: p.name }));
+      col.appendChild(this.card({ type: "custom:print-deck-printer", printer: p.prefix, name: p.name }));
       const cam = this.ents(p, "camera")[0];
       if (cam) {
         const st = this.st(cam.id);
@@ -229,11 +229,11 @@ class BambuFleetPanel extends HTMLElement {
         <button class="btn" data-act="refresh"><ha-icon icon="mdi:refresh"></ha-icon>Refresh all printers</button>
       </div>
       <div class="grid">${ps.map((p) => this.printerControls(p)).join("")}</div>
-      <div class="sect">Bambu Fleet automations</div>
+      <div class="sect">Bambu Print Deck automations</div>
       <div class="grid">${this.builtins().map((a) => { const s = this.st(a); const A = s.attributes; const on = s.state === "on";
         return `<ha-card class="c"><div class="row between" style="flex-wrap:nowrap">
           <div class="row" style="flex-wrap:nowrap;gap:12px;min-width:0"><ha-icon icon="${A.icon || "mdi:robot"}" style="color:${on ? "var(--bf-accent)" : "var(--bf-muted)"}"></ha-icon>
-            <div style="min-width:0"><div style="font-weight:600">${esc(A.friendly_name.replace(/^Bambu Fleet /, ""))}</div><div class="small muted">${esc(A.description || "")}</div></div></div>
+            <div style="min-width:0"><div style="font-weight:600">${esc(A.friendly_name.replace(/^Bambu Print Deck /, ""))}</div><div class="small muted">${esc(A.description || "")}</div></div></div>
           <div class="switch ${on ? "on" : ""}" data-act="toggle" data-id="${a}"></div></div>
           <div class="row small muted" style="margin-top:8px;justify-content:space-between">
             <span>${A.notifies ? "Notifies: " + esc(A.notifies.map((n) => n.replace(/^mobile_app_/, "").replace(/_/g, " ")).join(", ")) : ""}</span>
@@ -293,15 +293,15 @@ class BambuFleetPanel extends HTMLElement {
   filament(root) {
     const g = document.createElement("div");
     g.className = "stack";
-    g.appendChild(this.card({ type: "custom:bambu-fleet-stock", entity: this.summary() }));
+    g.appendChild(this.card({ type: "custom:print-deck-stock", entity: this.summary() }));
     root.appendChild(g);
   }
   stats(root) {
     root.innerHTML = `<div class="stack" id="s"></div>`;
     const s = root.querySelector("#s");
-    s.appendChild(this.card({ type: "custom:bambu-fleet-usage", entity: this.summary() }));
+    s.appendChild(this.card({ type: "custom:print-deck-usage", entity: this.summary() }));
     const ps = this.fleet.printers;
-    const used = ps.map((p) => Object.keys(this._hass.states).find((k) => k.startsWith("sensor.") && k.includes("bambu_fleet") && k.endsWith("_used") && this._hass.states[k].attributes.friendly_name && this._hass.states[k].attributes.friendly_name.includes(p.name + " filament"))).filter(Boolean);
+    const used = ps.map((p) => Object.keys(this._hass.states).find((k) => k.startsWith("sensor.") && k.includes("print_deck") && k.endsWith("_used") && this._hass.states[k].attributes.friendly_name && this._hass.states[k].attributes.friendly_name.includes(p.name + " filament"))).filter(Boolean);
     const hum = ps.flatMap((p) => p.entities.filter((e) => /^sensor\..*_ams_\d+_humidity$/.test(e.id)).map((e) => ({ entity: e.id, name: p.name + " AMS " + e.id.match(/_ams_(\d+)_/)[1] })));
     const hours = ps.map((p) => p.entities.find((e) => e.key === "total_usage" || e.id.endsWith("_total_usage"))).filter(Boolean);
     const sect = (t) => { const d = document.createElement("div"); d.className = "sect"; d.textContent = t; s.appendChild(d); };
@@ -317,8 +317,8 @@ class BambuFleetPanel extends HTMLElement {
     const g = grid();
     if (hours.length) g.appendChild(this.card({ type: "entities", title: "Printer hours", entities: hours.map((h, i) => ({ entity: h.id, name: ps.find((p) => p.entities.includes(h)).name })) }));
     g.appendChild(this.card({ type: "entities", title: "Usage", entities: [
-      { entity: "sensor.bambu_fleet_used_today", name: "Today" }, { entity: "sensor.bambu_fleet_used_week", name: "Last 7 days" },
-      { entity: "sensor.bambu_fleet_used_month", name: "Last 30 days" }, { entity: "sensor.bambu_fleet_used_year", name: "Last 12 months" }] }));
+      { entity: "sensor.print_deck_used_today", name: "Today" }, { entity: "sensor.print_deck_used_week", name: "Last 7 days" },
+      { entity: "sensor.print_deck_used_month", name: "Last 30 days" }, { entity: "sensor.print_deck_used_year", name: "Last 12 months" }] }));
   }
   // ---------------------------------------------------------------- actions
   call(d, s, data) { return this._hass.callService(d, s, data).catch((e) => console.error(e)); }
@@ -339,7 +339,7 @@ class BambuFleetPanel extends HTMLElement {
       case "toggle": this.call("homeassistant", "toggle", { entity_id: id }); break;
       case "select": this.call("select", "select_option", { entity_id: id, option: t.dataset.v }); break;
       case "run": this.call("automation", "trigger", { entity_id: id }); break;
-      case "settings": history.pushState(null, "", "/config/integrations/integration/bambu_fleet"); window.dispatchEvent(new CustomEvent("location-changed")); break;
+      case "settings": history.pushState(null, "", "/config/integrations/integration/bambu_print_deck"); window.dispatchEvent(new CustomEvent("location-changed")); break;
       case "lights": this.call("light", t.dataset.v === "on" ? "turn_on" : "turn_off", { entity_id: this.fleet.printers.flatMap((p) => this.ents(p, "light").map((e) => e.id)) }); break;
       case "refresh": this.fleet.printers.forEach((p) => { const b = this.ents(p, "button", "force_refresh")[0]; if (b) this.call("button", "press", { entity_id: b.id }); }); break;
     }
@@ -354,4 +354,4 @@ class BambuFleetPanel extends HTMLElement {
     if (t.dataset.act === "number") this.call("number", "set_value", { entity_id: t.dataset.id, value: parseFloat(t.value) });
   }
 }
-if (!customElements.get("bambu-fleet-panel")) customElements.define("bambu-fleet-panel", BambuFleetPanel);
+if (!customElements.get("print-deck-panel")) customElements.define("print-deck-panel", PrintDeckPanel);
