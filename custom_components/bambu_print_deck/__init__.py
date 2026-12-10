@@ -115,7 +115,7 @@ class PrintDeck:
             self.save()
         watch = []
         for p in self.printers:
-            watch += [p["status"], *p["trays"], *self.autos.watch_ids(p)]
+            watch += [p["status"], *p["trays"], *self.autos.watch_ids(p)] + ([p["hours"]] if p.get("hours") else [])
             self.scan(p, printing=False)               # baseline: register spools, no usage
             self.sync_hours(p)
             st = self.hass.states.get(p["status"])
@@ -224,6 +224,10 @@ class PrintDeck:
                         self._job_ended(p, job)
                 self.save()
                 self._auto(self.autos.status_changed, p, old.state if old else "", new.state)
+                return
+            if eid == p.get("hours"):
+                self.sync_hours(p)                     # printer came online (or its counter moved): care clocks use it
+                self.save()
                 return
             if eid in p["trays"]:
                 self.ledger.observe_tray(p["name"], p["trays"][eid], dict(new.attributes), now, self.printing(p))

@@ -348,8 +348,14 @@
       const pic = img && img.attributes.entity_picture && !["unavailable", "unknown"].includes(img.state) && !["off", "False", "unknown", "unavailable", ""].includes(dl) ? img.attributes.entity_picture : "";
       const fil = act && act.state && !["unknown", "unavailable", "none", "?", "Empty"].includes(act.state)
         ? ((act.state || "").replace("Bambu ", "") + (colourName(aa) ? " · " + colourName(aa) : "")) : "";
-      const stS = this.st(P("print_status"));
-      const doneAt = stS ? new Date(stS.last_changed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "–";
+      // The last print Print Deck logged for this printer: when it ended and what it printed with.
+      const SUM = this.st(findSummary(this._hass, {}));
+      const lastJob = SUM && this.config.name ? (SUM.attributes.jobs || []).find((j) => j.printer === this.config.name) : null;
+      const ciAll = (SUM && SUM.attributes.colour_info) || {};
+      const lastCol = lastJob && Object.keys(lastJob.by_colour || {})[0];
+      const lastFil = lastCol && ciAll[lastCol] ? `${(ciAll[lastCol].material || "").replace("Bambu ", "")} · ${ciAll[lastCol].colour || ""}` : "";
+      const endIso = lastJob && lastJob.task && job && lastJob.task.replace(/_/g, " ") === job ? lastJob.end : null;
+      const doneAt = endIso ? new Date(endIso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "–";
       const hms = this.val(this.e("hms_errors", "binary_sensor")) === "on";
       const door = this.val(this.e("door", "binary_sensor")) === "on";
       const tC = (v, t, heating, hot) => `<b class="${heating ? "heat" : hot ? "hot" : ""}">${Math.round(v)}°</b>`;
@@ -373,7 +379,7 @@
         ${(this.ui || {}).nmerr ? `<div class="nmerr">${esc(this.ui.nmerr)}</div>` : ""}
         <div class="job">
           <div class="thumb" data-e="${this.e("cover_image", "image")}" style="${pic ? `background-image:url('${pic}')` : ""}">${pic ? "" : "<svg width='20' height='20' viewBox='0 0 24 24'><path fill='currentColor' d='M19 6h-1V2H6v4H5a3 3 0 0 0-3 3v6h4v7h12v-7h4V9a3 3 0 0 0-3-3M8 4h8v2H8zm8 16H8v-5h8z'/></svg>"}</div>
-          <div class="jt" data-e="${P("task_name")}"><b title="${esc(job)}">${esc(job || (online ? "No job yet" : "Offline"))}</b><span>${esc(fil || (active ? "" : job ? "Last job" : ""))}</span></div>
+          <div class="jt" data-e="${P("task_name")}"><b title="${esc(job)}">${esc(job || (online ? "No job yet" : "Offline"))}</b><span>${esc(fil || lastFil || (active ? "" : job ? "Last job" : ""))}</span></div>
         </div>
         ${progHtml}
         <div class="mid">

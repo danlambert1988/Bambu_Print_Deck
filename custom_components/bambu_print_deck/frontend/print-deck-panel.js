@@ -180,7 +180,12 @@ const CSS = `
   /* filament */
   .ftop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2.1fr); gap: 14px; margin-bottom: 16px; align-items: stretch; }
   .ftile .fv { font-size: 40px; font-weight: 700; line-height: 1; white-space: nowrap; }
-  .shopcard { padding: 14px 18px; } .shopl { margin-top: 6px; max-height: 128px; overflow-y: auto; }
+  .shopcard { padding: 14px 18px; } .shopl { margin-top: 4px; }
+  .shopl .shoprow { padding: 4px 0; grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .shopl .shoprow .ball { width: 18px; height: 18px; }
+  .shopl .shoprow .t { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shopl .shoprow .t small { font-weight: 400; color: #90a4ae; margin-left: 6px; }
+  .shopl .btn.buy { padding: 3px 10px; font-size: 12px; }
   .btn.buy { background: rgba(38,166,154,.9); border-color: #4db6ac; color: #fff; text-transform: none; letter-spacing: 0; font-size: 13px; padding: 6px 12px; }
   .roll .cnt { display: inline-flex; align-items: center; gap: 3px; color: #cfd8dc; font-size: 14px; margin-right: 6px; }
   .fmain { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.04fr); gap: 14px; align-items: start; }
@@ -207,9 +212,9 @@ const CSS = `
   .roll b { min-width: 16px; text-align: center; }
   .fp { font-size: 10px; letter-spacing: 1px; color: #90a4ae; white-space: nowrap; display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; margin: 2px 0; }
   .tot { text-align: right; } .tot b { font-size: 17px; display: block; } .tot span { font-size: 11px; color: #90a4ae; } .tot span.red { color: #ff5252; }
-  .pr { display: grid; grid-template-columns: 50px 74px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; border: 1px solid rgba(255,255,255,.07);
+  .pr { display: grid; grid-template-columns: 46px 88px minmax(0, 1fr); gap: 10px; align-items: center; padding: 12px; border: 1px solid rgba(255,255,255,.07);
         background: rgba(0,0,0,.15); border-radius: 16px; margin-top: 10px; }
-  .pr .who b { display: block; font-size: 18px; }
+  .pr .who b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pr .who { border-right: 1px solid rgba(255,255,255,.08); padding-right: 8px; }
   .amsc { display: inline-block; font-size: 11px; padding: 2px 6px; margin: 4px 0; border-radius: 6px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); color: #b0bec5; }
   .pr .who .small { display: block; }
@@ -310,7 +315,7 @@ class PrintDeckPanel extends HTMLElement {
   shell() {
     this.shadowRoot.innerHTML = `<style>${CSS}</style>
       <div class="top"><ha-menu-button></ha-menu-button>
-        <div class="brand"><img src="/api/brands/integration/bambu_print_deck/icon.png" onerror="this.style.display='none'" alt=""><span>Bambu Print Deck</span></div>
+        <div class="brand"><img src="/bambu_print_deck_static/logo.png" onerror="this.style.display='none'" alt=""><span>Bambu Print Deck</span></div>
         <div class="tabs">${TABS.map(([k, l]) => `<button class="tab ${this.tab === k ? "sel" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>
       </div><main id="main"></main>`;
     const mb = this.shadowRoot.querySelector("ha-menu-button");
@@ -515,10 +520,9 @@ class PrintDeckPanel extends HTMLElement {
     rows.forEach((r) => { const g = groups[groups.length - 1]; if (!g || g.m !== r.material) groups.push({ m: r.material, rows: [r] }); else g.rows.push(r); });
     const sm = A.spoolman;
     const shopHtml = `<div class="card shopcard"><div class="row between"><div class="h" style="margin:0">Shopping list</div>${sm ? `<span class="pill ${sm.ok ? "on" : "bad"}" data-act="sync">Spoolman ${sm.ok ? "· " + sm.linked : "offline"}</span>` : ""}</div>
-          <div class="shopl">${shop.length ? shop.map((r) => `<div class="shoprow"><span class="ball" style="background-color:${r.hex}"></span>
-            <div style="min-width:0"><div class="t">${esc(r.material.replace("Bambu ", ""))} ${esc(r.colour)}</div>
-            <div class="s">${r.days_left == null ? (r.stock_g ? r.stock_g + " g left" : "empty") : "runs out in about " + r.days_left + " days · " + r.stock_g + " g left"}</div></div>
-            <button class="btn buy" data-act="ordered" data-k="${r.key}">${line("cartl", 16, 1.8)}Ordered</button></div>`).join("")
+          <div class="shopl">${shop.length ? shop.slice(0, 4).map((r) => `<div class="shoprow"><span class="ball" style="background-color:${r.hex}"></span>
+            <div class="t" title="${r.days_left == null ? "" : "runs out in about " + r.days_left + " days"}">${esc(r.material.replace("Bambu ", ""))} ${esc(r.colour)}<small>${r.days_left != null ? "~" + r.days_left + " d · " : ""}${r.stock_g ? r.stock_g + " g left" : "empty"}</small></div>
+            <button class="btn buy" data-act="ordered" data-k="${r.key}">${line("cartl", 14, 1.8)}Ordered</button></div>`).join("") + (shop.length > 4 ? `<div class="small muted">+${shop.length - 4} more in your to-do list</div>` : "")
             : `<div class="small muted" style="padding:10px 0">Nothing to buy right now.</div>`}</div></div>`;
     return `<div class="ftop">
         ${tile("In stock", "spoolz", (num(this.val(this.summary())) / 1000).toFixed(1) + '<span style="font-size:24px"> kg</span>', "")}
