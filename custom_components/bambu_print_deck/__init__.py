@@ -201,7 +201,9 @@ class PrintDeck:
         for p in self.printers:
             if eid == p["status"]:
                 was = old.state if old else ""
-                if new.state in PRINTING and was not in PRINTING:
+                if new.state in PRINTING and was not in PRINTING and p["name"] in self.ledger.data["current"]:
+                    pass                                   # back from a dropout (offline/unavailable) mid-print: same job
+                elif new.state in PRINTING and was not in PRINTING:
                     self.ledger.job_start(p["name"], self.task(p), now, 0.0)
                     self._bg(self._remember_cover(p))
                 elif new.state in ENDED and p["name"] in self.ledger.data["current"]:
@@ -211,7 +213,7 @@ class PrintDeck:
                         exact = float(w.state) if w else None
                     except (TypeError, ValueError):
                         exact = None
-                    act = self.state(p.get("active"))
+                    act = self.feeding(p)
                     status = "failed" if new.state == "failed" else ("cancelled" if new.state == "idle" else "finish")
                     cur = self.ledger.data["current"].get(p["name"])
                     if cur is not None and not cur.get("task"):
@@ -230,6 +232,18 @@ class PrintDeck:
             if eid in self.autos.watch_ids(p):
                 self._auto(self.autos.other_changed, p, eid, new, old)
                 return
+
+    def feeding(self, p: dict):
+        """The tray that fed the print: the printer's active-tray sensor, or failing that (some printers report
+        'Empty' there while printing) whichever AMS tray says it is active."""
+        act = self.state(p.get("active"))
+        if act and act.attributes.get("tray_uuid") is not None and act.state not in ("Empty", "unknown", "unavailable", "?"):
+            return act
+        for tid in p["trays"]:
+            st = self.state(tid)
+            if st and st.attributes.get("active") and not st.attributes.get("empty"):
+                return st
+        return act
 
     # ------------------------------------------------------------------ after a print
     def _bg(self, coro) -> None:

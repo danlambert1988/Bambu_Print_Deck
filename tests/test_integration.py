@@ -249,3 +249,28 @@ async def test_rename_from_card(hass: HomeAssistant, hass_ws_client):
     assert msg["result"]["printers"][0]["name"] == "Workshop P1S"
     deck = list(hass.data[DOMAIN].values())[0]
     assert "Workshop P1S" in deck.ledger.data["current"] and "P1S" not in deck.ledger.data["current"]
+
+
+async def test_dropout_keeps_job_and_finds_feeding_tray(hass: HomeAssistant):
+    """offline mid-print is the same job, and an 'Empty' active-tray sensor falls back to the AMS tray marked active."""
+    await setup_printer(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.p1s_t_print_status", "running")
+    await hass.async_block_till_done()
+    deck = list(hass.data[DOMAIN].values())[0]
+    started = deck.ledger.data["current"]["P1S"]["start"]
+    hass.states.async_set("sensor.p1s_t_print_status", "offline")
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.p1s_t_print_status", "running")
+    await hass.async_block_till_done()
+    assert deck.ledger.data["current"]["P1S"]["start"] == started
+    hass.states.async_set("sensor.p1s_t_active_tray", "Empty", {"empty": True})
+    hass.states.async_set("sensor.p1s_t_print_weight", "73.2")
+    hass.states.async_set("sensor.p1s_t_print_status", "finish")
+    await hass.async_block_till_done()
+    job = deck.ledger.data["jobs"][-1]
+    assert job["grams"] == 73.2 and job["spools"] == {"A" * 32: 73.2}

@@ -492,17 +492,20 @@ class PrintDeckPanel extends HTMLElement {
     const ring = (id) => {
       const s = this.st(id); const a = s ? s.attributes : {};
       const empty = !s || a.empty || ["Empty", "unknown", "unavailable"].includes(s.state);
-      const rem = num(a.remain, -1);
+      const ds = !empty && a.tray_uuid && /[^0]/.test(a.tray_uuid) ? (this.A().spools || []).find((x) => x.id === a.tray_uuid) : null;
+      const own = !!(ds && ds.own);                 // counted by Print Deck (printer's % stuck, or set by you)
+      const rem = own ? num(ds.remain_pct, -1) : num(a.remain, -1);
       const col = empty ? "transparent" : "#" + String(a.color || "607d8b").replace("#", "").slice(0, 6);
       const r = 20, C = 2 * Math.PI * r;
       const pc = rem >= 0 ? rem : 0;
-      const rc = rem < 0 ? "#607d8b" : rem < 15 ? "#ff5252" : rem < 30 ? "#ffb74d" : "#4db6ac";
-      const name = empty ? "Empty" : ((a.name || "").replace("Bambu ", "") + ((window.__printDeckColourName && window.__printDeckColourName(a)) ? " · " + window.__printDeckColourName(a) : ""));
+      const rc = own ? "#b39ddb" : rem < 0 ? "#607d8b" : rem < 15 ? "#ff5252" : rem < 30 ? "#ffb74d" : "#4db6ac";
+      const name = (empty ? "Empty" : ((a.name || "").replace("Bambu ", "") + ((window.__printDeckColourName && window.__printDeckColourName(a)) ? " · " + window.__printDeckColourName(a) : "")))
+        + (own ? ` · Print Deck count: ${Math.round(ds.remain_g)} g (printer says ${a.remain}%)` : "");
       return `<div class="ring ${a.active ? "use" : ""}" data-e="${id}" title="${esc(name)}"><svg viewBox="0 0 54 54">
           <circle cx="27" cy="27" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="5"/>
           ${empty ? "" : `<circle cx="27" cy="27" r="${r}" fill="none" stroke="${a.active ? "#ff1744" : rc}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pc / 100)}" transform="rotate(-90 27 27)"/>`}
           <circle cx="27" cy="27" r="14" fill="${col}" stroke="${empty ? "#455a64" : "rgba(255,255,255,.3)"}" ${empty ? 'stroke-dasharray="3 3"' : ""}/>
-          ${empty ? "" : `<circle cx="27" cy="27" r="3.5" fill="#111"/>`}</svg>${empty ? "–" : rem >= 0 ? rem + "%" : "?"}</div>`;
+          ${empty ? "" : `<circle cx="27" cy="27" r="3.5" fill="#111"/>`}</svg><span style="${own ? "color:#b39ddb" : ""}">${empty ? "–" : rem >= 0 ? (own ? "≈" : "") + rem + "%" : "?"}</span></div>`;
     };
     const ams = {};
     trays.forEach((id) => { const n = id.match(/_ams_(\d+)_/)[1]; (ams[n] = ams[n] || []).push(id); });
