@@ -4,10 +4,25 @@
       "user": {
         "title": "Bambu Fleet",
         "description": "Pick the Bambu Lab printers to track. They come from the Bambu Lab integration (ha-bambulab).",
-        "data": {"printers": "Printers"}
+        "data": {
+          "printers": "Printers"
+        }
+      },
+      "automations": {
+        "title": "Automations",
+        "description": "Bambu Fleet's built-in automations. Turn each one on or off later on the Bambu Fleet page, Controls tab.",
+        "data": {
+          "notify": "Phones to notify (leave empty for every phone with the Home Assistant app)",
+          "fume_entity": "Fume extractor or fan to run while printing (optional)",
+          "fume_off_minutes": "Keep it running after the last print ends",
+          "low_spool_pct": "Spool low warning at",
+          "humidity_pct": "AMS damp warning at"
+        }
       }
     },
-    "error": {"pick_one": "Pick at least one printer."},
+    "error": {
+      "pick_one": "Pick at least one printer."
+    },
     "abort": {
       "single_instance_allowed": "Bambu Fleet is already set up. Use Configure to change printers.",
       "no_printers": "No Bambu Lab printers found. Install and set up the Bambu Lab integration (ha-bambulab) first."
@@ -15,24 +30,99 @@
   },
   "options": {
     "step": {
-      "init": {"title": "Printers", "data": {"printers": "Printers"}},
-      "names": {"title": "Short names", "description": "Optional short names for the dashboard, in the same order as: {list}. Leave blank to keep the printer's own name."}
+      "init": {
+        "title": "Printers",
+        "data": {
+          "printers": "Printers"
+        }
+      },
+      "names": {
+        "title": "Short names",
+        "description": "Optional short names for the dashboard, in the same order as: {list}. Leave blank to keep the printer's own name."
+      },
+      "automations": {
+        "title": "Automations",
+        "description": "Bambu Fleet's built-in automations. Turn each one on or off later on the Bambu Fleet page, Controls tab.",
+        "data": {
+          "notify": "Phones to notify (leave empty for every phone with the Home Assistant app)",
+          "fume_entity": "Fume extractor or fan to run while printing (optional)",
+          "fume_off_minutes": "Keep it running after the last print ends",
+          "low_spool_pct": "Spool low warning at",
+          "humidity_pct": "AMS damp warning at"
+        }
+      }
     }
   },
   "services": {
-    "add_stock": {"name": "Add stock", "description": "Add unopened rolls to stock.",
-      "fields": {"material": {"name": "Material", "description": "As the AMS names it, e.g. Bambu PLA Matte."},
-                 "colour": {"name": "Colour", "description": "Bambu colour name, e.g. Charcoal."},
-                 "rolls": {"name": "Rolls", "description": "How many unopened rolls."},
-                 "roll_g": {"name": "Roll weight", "description": "Filament per roll in grams."},
-                 "hex": {"name": "Hex", "description": "Only for non-Bambu colours, e.g. #FF8800."}}},
-    "remove_stock": {"name": "Remove stock", "description": "Take unopened rolls out of stock.",
-      "fields": {"material": {"name": "Material", "description": "Material."}, "colour": {"name": "Colour", "description": "Colour."},
-                 "rolls": {"name": "Rolls", "description": "How many."}, "roll_g": {"name": "Roll weight", "description": "Grams per roll."},
-                 "hex": {"name": "Hex", "description": "Unused."}}},
-    "adjust_spool": {"name": "Adjust spool", "description": "Correct what is left on a part roll, or mark it finished.",
-      "fields": {"spool_id": {"name": "Spool", "description": "Spool serial (from the dashboard)."},
-                 "remain_g": {"name": "Grams left", "description": "Grams left on the spool."},
-                 "finished": {"name": "Finished", "description": "Mark the spool as used up."}}}
+    "add_stock": {
+      "name": "Add stock",
+      "description": "Add unopened rolls to stock.",
+      "fields": {
+        "material": {
+          "name": "Material",
+          "description": "As the AMS names it, e.g. Bambu PLA Matte."
+        },
+        "colour": {
+          "name": "Colour",
+          "description": "Bambu colour name, e.g. Charcoal."
+        },
+        "rolls": {
+          "name": "Rolls",
+          "description": "How many unopened rolls."
+        },
+        "roll_g": {
+          "name": "Roll weight",
+          "description": "Filament per roll in grams."
+        },
+        "hex": {
+          "name": "Hex",
+          "description": "Only for non-Bambu colours, e.g. #FF8800."
+        }
+      }
+    },
+    "remove_stock": {
+      "name": "Remove stock",
+      "description": "Take unopened rolls out of stock.",
+      "fields": {
+        "material": {
+          "name": "Material",
+          "description": "Material."
+        },
+        "colour": {
+          "name": "Colour",
+          "description": "Colour."
+        },
+        "rolls": {
+          "name": "Rolls",
+          "description": "How many."
+        },
+        "roll_g": {
+          "name": "Roll weight",
+          "description": "Grams per roll."
+        },
+        "hex": {
+          "name": "Hex",
+          "description": "Unused."
+        }
+      }
+    },
+    "adjust_spool": {
+      "name": "Adjust spool",
+      "description": "Correct what is left on a part roll, or mark it finished.",
+      "fields": {
+        "spool_id": {
+          "name": "Spool",
+          "description": "Spool serial (from the dashboard)."
+        },
+        "remain_g": {
+          "name": "Grams left",
+          "description": "Grams left on the spool."
+        },
+        "finished": {
+          "name": "Finished",
+          "description": "Mark the spool as used up."
+        }
+      }
+    }
   }
 }

@@ -23,10 +23,11 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_NAMES, CONF_PRINTERS, DOMAIN, ENDED, PRINTING, SIGNAL_NEW_COLOUR, SIGNAL_UPDATE, STORE_VERSION
+from .automations import FleetAutomations
 from .ledger import Colours, Ledger
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 KEYS = {"print_status": "status", "print_weight": "weight", "active_tray": "active", "task_name": "task"}
@@ -84,6 +85,7 @@ class Fleet:
         self.printers: list = []
         self.unsubs: list = []
         self.known_colours: set = set()
+        self.autos = FleetAutomations(hass, self)
 
     async def start(self) -> None:
         raw = await self.hass.async_add_executor_job((Path(__file__).parent / "frontend" / "bambu_colors.json").read_text)
@@ -93,16 +95,18 @@ class Fleet:
         self.known_colours = set(self.ledger.data["totals"])
         watch = []
         for p in self.printers:
-            watch += [p["status"], *p["trays"]]
+            watch += [p["status"], *p["trays"], *self.autos.watch_ids(p)]
             self.scan(p, printing=False)               # baseline: register spools, no usage
             st = self.hass.states.get(p["status"])
             if st and st.state in PRINTING and p["name"] not in self.ledger.data["current"]:
                 self.ledger.job_start(p["name"], self.task(p), dt_util.now())
-        self.unsubs.append(async_track_state_change_event(self.hass, watch, self._changed))
+        self.unsubs.append(async_track_state_change_event(self.hass, sorted(set(watch)), self._changed))
+        self.autos._fume_check()
         self.unsubs.append(async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=5))
         self.save()
 
     def stop(self) -> None:
+        self.autos.stop()
         for u in self.unsubs:
             u()
         self.unsubs.clear()
@@ -163,11 +167,21 @@ class Fleet:
                     status = "failed" if new.state == "failed" else ("cancelled" if new.state == "idle" else "finish")
                     self.ledger.job_end(p["name"], status, now, exact, dict(act.attributes) if act else None)
                 self.save()
+                self._auto(self.autos.status_changed, p, old.state if old else "", new.state)
                 return
             if eid in p["trays"]:
                 self.ledger.observe_tray(p["name"], p["trays"][eid], dict(new.attributes), now, self.printing(p))
                 self.save()
                 return
+            if eid in self.autos.watch_ids(p):
+                self._auto(self.autos.other_changed, p, eid, new, old)
+                return
+
+    def _auto(self, fn, *args) -> None:
+        try:
+            fn(*args)
+        except Exception:  # noqa: BLE001 - an automation must never stop the filament ledger
+            _LOGGER.exception("Bambu Fleet automation failed")
 
     @callback
     def _midnight(self, _now) -> None:

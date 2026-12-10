@@ -119,6 +119,7 @@ class BambuFleetPanel extends HTMLElement {
   ents(p, domain, key) { return p.entities.filter((e) => e.id.startsWith(domain + ".") && (key === undefined || e.key === key || e.id.endsWith("_" + key))); }
   one(p, domain, key) { const e = this.ents(p, domain, key)[0]; return e ? e.id : `${domain}.${p.prefix}_${key}`; }
   summary() { const id = this.fleet.summary; if (this.st(id)) return id; return Object.keys(this._hass.states).find((k) => k.endsWith("bambu_fleet_filament_in_stock")) || id; }
+  builtins() { return Object.keys(this._hass.states).filter((id) => id.startsWith("switch.") && this.st(id).attributes.bambu_fleet_auto).sort(); }
   autos() { return Object.keys(this._hass.states).filter((id) => id.startsWith("automation.") && (AUTO_RX.test(id) || AUTO_RX.test(this.st(id).attributes.friendly_name || ""))).sort(); }
   signature() {
     // Only things the panel itself draws (cards update themselves).
@@ -126,8 +127,8 @@ class BambuFleetPanel extends HTMLElement {
     if (this.tab === "controls") {
       const ids = [];
       this.fleet.printers.forEach((p) => p.entities.forEach((e) => { if (/^(light|switch|fan|select|button|number)\./.test(e.id)) ids.push(e.id); }));
-      ids.push(...this.autos());
-      return ids.map((i) => { const s = this.st(i); return s ? s.state + (s.attributes.percentage ?? "") + (s.attributes.last_triggered || "") : ""; }).join("|")
+      ids.push(...this.autos(), ...this.builtins());
+      return ids.map((i) => { const s = this.st(i); return s ? s.state + (s.attributes.percentage ?? "") + (s.attributes.last_triggered || "") + (s.attributes.last_ran || "") + (s.attributes.needs_setup ? "n" : "") : ""; }).join("|")
         + this.fleet.printers.map((p) => this.val(`sensor.${p.prefix}_print_status`) + this.val(this.one(p, "binary_sensor", "hybrid_mqtt_control_blocked"))).join() + this.armed;
     }
     return "static";
@@ -228,15 +229,26 @@ class BambuFleetPanel extends HTMLElement {
         <button class="btn" data-act="refresh"><ha-icon icon="mdi:refresh"></ha-icon>Refresh all printers</button>
       </div>
       <div class="grid">${ps.map((p) => this.printerControls(p)).join("")}</div>
-      <div class="sect">Automations</div>
-      ${autos.length ? `<ha-card class="c"><table>
+      <div class="sect">Bambu Fleet automations</div>
+      <div class="grid">${this.builtins().map((a) => { const s = this.st(a); const A = s.attributes; const on = s.state === "on";
+        return `<ha-card class="c"><div class="row between" style="flex-wrap:nowrap">
+          <div class="row" style="flex-wrap:nowrap;gap:12px;min-width:0"><ha-icon icon="${A.icon || "mdi:robot"}" style="color:${on ? "var(--bf-accent)" : "var(--bf-muted)"}"></ha-icon>
+            <div style="min-width:0"><div style="font-weight:600">${esc(A.friendly_name.replace(/^Bambu Fleet /, ""))}</div><div class="small muted">${esc(A.description || "")}</div></div></div>
+          <div class="switch ${on ? "on" : ""}" data-act="toggle" data-id="${a}"></div></div>
+          <div class="row small muted" style="margin-top:8px;justify-content:space-between">
+            <span>${A.notifies ? "Notifies: " + esc(A.notifies.map((n) => n.replace(/^mobile_app_/, "").replace(/_/g, " ")).join(", ")) : ""}</span>
+            <span>Last ran: ${ago(A.last_ran)}</span></div>
+          ${A.needs_setup ? `<div class="note" data-act="settings" style="cursor:pointer">Pick your extractor first: tap here, then Configure.</div>` : ""}
+        </ha-card>`; }).join("")}</div>
+      <div class="row" style="margin-top:10px"><button class="btn" data-act="settings"><ha-icon icon="mdi:cog"></ha-icon>Settings: phones, extractor, warning levels</button></div>
+      ${autos.length ? `<div class="sect">Your other printer automations</div><ha-card class="c"><table>
         <tr><th>Automation</th><th>Last ran</th><th></th><th style="text-align:right">On</th></tr>
         ${autos.map((a) => { const s = this.st(a); return `<tr>
           <td data-e="${a}" style="cursor:pointer">${esc(s.attributes.friendly_name || a)}</td>
           <td class="small muted">${ago(s.attributes.last_triggered)}</td>
           <td><button class="btn" style="padding:5px 10px" data-act="run" data-id="${a}"><ha-icon icon="mdi:play"></ha-icon>Run</button></td>
           <td style="text-align:right"><div class="switch ${s.state === "on" ? "on" : ""}" data-act="toggle" data-id="${a}"></div></td></tr>`; }).join("")}
-      </table></ha-card>` : `<ha-card class="c"><div class="muted small">No printer automations found. Any automation with print, 3D, Bambu, AMS, filament or spool in its name shows up here.</div></ha-card>`}`;
+      </table></ha-card>` : ""}`;
   }
   printerControls(p) {
     const status = this.val(`sensor.${p.prefix}_print_status`, "unknown");
@@ -327,6 +339,7 @@ class BambuFleetPanel extends HTMLElement {
       case "toggle": this.call("homeassistant", "toggle", { entity_id: id }); break;
       case "select": this.call("select", "select_option", { entity_id: id, option: t.dataset.v }); break;
       case "run": this.call("automation", "trigger", { entity_id: id }); break;
+      case "settings": history.pushState(null, "", "/config/integrations/integration/bambu_fleet"); window.dispatchEvent(new CustomEvent("location-changed")); break;
       case "lights": this.call("light", t.dataset.v === "on" ? "turn_on" : "turn_off", { entity_id: this.fleet.printers.flatMap((p) => this.ents(p, "light").map((e) => e.id)) }); break;
       case "refresh": this.fleet.printers.forEach((p) => { const b = this.ents(p, "button", "force_refresh")[0]; if (b) this.call("button", "press", { entity_id: b.id }); }); break;
     }

@@ -12,6 +12,7 @@ Bambu Fleet sits on top of the [Bambu Lab integration (ha-bambulab)](https://git
   * **Controls**: pause, resume and stop (stop needs a second tap), lights, camera switches, speed profiles, fan sliders and any other control the printer exposes, plus your printer automations with on/off and run.
   * **Filament**: stock, spools and the print log.
   * **Stats**: usage by colour per day, week, month and year, grams per printer per day, AMS humidity history and printer hours.
+* **Built-in automations**, each with an on/off switch on the Controls tab and no YAML: print finished (with a picture of the model), print failed or printer error, first layer check (camera snapshot), spool running low, AMS too damp, fume extractor while printing (off after a delay), and chamber lights on while printing. Notifications go to every phone with the Home Assistant app unless you pick specific ones.
 * **Dashboard cards** for your own dashboards, loaded automatically: a live animated printer (hotend and bed glow while heating, fans and the feeding spool spin, the part grows), a stock card and a usage card. Every number opens Home Assistant's own history.
 
 ## How usage is measured
@@ -50,6 +51,10 @@ type: custom:bambu-fleet-usage
 * `bambu_fleet.add_stock`: material, colour, rolls, roll_g
 * `bambu_fleet.remove_stock`: same fields
 * `bambu_fleet.adjust_spool`: spool_id plus remain_g, or finished: true
+
+## Settings
+
+Settings → Devices & services → Bambu Fleet → Configure: which printers, short names, which phones to notify, the fume extractor (any switch, fan, light or input boolean), how long it keeps running after the last print, and the spool-low and AMS-damp levels.
 
 ## Entities
 
