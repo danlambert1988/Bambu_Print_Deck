@@ -27,7 +27,7 @@ BIG = frozenset({"colours", "spools", "jobs", "series", "monthly", "colour_info"
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     fleet = hass.data[DOMAIN][entry.entry_id]
     ents = [Summary(fleet), *(Window(fleet, n, d) for n, d in (("today", 1), ("week", 7), ("month", 30), ("year", 365)))]
-    ents += [PrinterUsed(fleet, p["name"]) for p in fleet.printers]
+    ents += [PrinterUsed(fleet, p["name"], p["entry_id"]) for p in fleet.printers]
     ents += [ColourUsed(fleet, k) for k in sorted(fleet.ledger.data["totals"])]
     add(ents)
 
@@ -71,6 +71,7 @@ class Summary(Grams):
     def __init__(self, fleet):
         super().__init__(fleet)
         self._attr_unique_id = f"{fleet.entry.entry_id}_filament"
+        self.entity_id = "sensor.bambu_fleet_filament_in_stock"
 
     @property
     def native_value(self):
@@ -148,11 +149,12 @@ class PrinterUsed(Grams):
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
     _attr_icon = "mdi:printer-3d"
 
-    def __init__(self, fleet, printer):
+    def __init__(self, fleet, printer, source_entry):
         super().__init__(fleet)
         self.printer = printer
         self._attr_name = f"{printer} filament used"
-        self._attr_unique_id = f"{fleet.entry.entry_id}_printer_{slug(printer)}"
+        self._attr_unique_id = f"{fleet.entry.entry_id}_printer_{source_entry}"   # stable if the name changes
+        self.entity_id = f"sensor.bambu_fleet_{slug(printer)}_used"
 
     @property
     def native_value(self):

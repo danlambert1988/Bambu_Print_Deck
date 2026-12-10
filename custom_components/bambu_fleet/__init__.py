@@ -58,8 +58,12 @@ def resolve_printers(hass: HomeAssistant, entry_ids: list, names: dict) -> list:
             elif ent.translation_key in TRAYS:
                 p["trays"][ent.entity_id] = slot_label(ent.entity_id)
         if "status" in p:
-            p["name"] = names.get(eid) or p.get("device") or eid
             out.append(p)
+    # Default names: the model ("P1S"), plus the serial's last 4 when two printers share a model.
+    models = [str(p.get("device") or p["entry_id"]).split("_")[0].upper() for p in out]
+    for p, model in zip(out, models):
+        dev = str(p.get("device") or p["entry_id"])
+        p["name"] = names.get(p["entry_id"]) or (model if models.count(model) == 1 else "%s %s" % (model, dev[-4:].upper()))
     return out
 
 

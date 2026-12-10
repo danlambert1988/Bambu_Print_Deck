@@ -11,8 +11,16 @@
  * No dependencies: plain custom elements, SVG and CSS.
  */
 (() => {
-  const VERSION = "0.1.0";
+  const VERSION = "0.1.1";
   const SUMMARY = "sensor.bambu_fleet_filament_in_stock";
+  // The summary sensor's id can carry an area prefix (sensor.office_bambu_fleet_...), so find it by what it holds.
+  const findSummary = (hass, cfg) => {
+    if (cfg && cfg.entity) return cfg.entity;
+    if (hass.states[SUMMARY]) return SUMMARY;
+    const id = Object.keys(hass.states).find((k) => k.startsWith("sensor.") && k.endsWith("bambu_fleet_filament_in_stock"))
+      || Object.keys(hass.states).find((k) => { const a = hass.states[k].attributes; return a && a.colours && a.series && a.monthly; });
+    return id || SUMMARY;
+  };
   const PRINTING = ["running", "prepare", "slicing", "init"];
 
   // ------------------------------------------------------------------ shared helpers
@@ -354,7 +362,7 @@
   // ================================================================== STOCK
   class StockCard extends Base {
     setConfig(c) { super.setConfig(c); this.ui = { tab: "stock", mat: "", add: false, edit: "" }; loadColours().then(() => this.rerender()); }
-    get ent() { return this.config.entity || SUMMARY; }
+    get ent() { return findSummary(this._hass, this.config); }
     signature() { const s = this.st(this.ent); return (s ? s.last_updated : "none") + JSON.stringify(this.ui) + (COLOURS ? "c" : ""); }
     css() {
       return `
@@ -501,7 +509,7 @@
   // ================================================================== USAGE
   class UsageCard extends Base {
     setConfig(c) { super.setConfig(c); this.ui = { period: "day", unit: "auto", hover: -1 }; }
-    get ent() { return this.config.entity || SUMMARY; }
+    get ent() { return findSummary(this._hass, this.config); }
     signature() { const s = this.st(this.ent); return (s ? s.last_updated : "none") + JSON.stringify(this.ui); }
     css() {
       return `
