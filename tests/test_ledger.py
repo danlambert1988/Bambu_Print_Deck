@@ -97,3 +97,43 @@ def test_monthly_series():
     s = led.monthly_series(T0.date(), 3)
     assert s["months"] == ["2026-10", "2026-11", "2026-12"]
     assert s["colours"][0]["g"] == [10.0, 0.0, 10.0]
+
+
+def test_costs_hours_and_success():
+    led = Ledger(COLOURS)
+    led.prices = {"_default": 20.0, "Bambu PLA Matte": 25.0}
+    led.observe_tray("p1s", "S", tray(80), T0, False)
+    led.job_start("p1s", "box", T0)
+    led.observe_tray("p1s", "S", tray(76), T0, True)                   # 40 g
+    led.add_energy(["p1s", "x2d"], 0.4, 0.30, T0)                      # p1s gets 0.2 kWh = £0.06
+    job = led.job_end("p1s", "finish", T0 + dt.timedelta(hours=2))
+    assert job["cost_filament"] == 1.0 and job["cost"] == 1.06 and job["kwh"] == 0.2
+    assert led.data["printer_hours"]["p1s"] == 2.0
+    assert led.cost_window(T0.date(), 7)["total"] == 1.12               # filament £1 + all 0.4 kWh
+    led.job_start("p1s", "x", T0)
+    led.job_end("p1s", "failed", T0)
+    assert led.success(T0.date())["p1s"]["rate"] == 50
+    rep = led.week_report(T0.date())
+    assert rep["prints"] == 2 and rep["done"] == 1 and rep["top"] == "PLA Matte Charcoal"
+
+
+def test_maintenance():
+    led = Ledger(COLOURS)
+    led.data["printer_hours"]["p1s"] = 25
+    m = {t["key"]: t for t in led.maintenance("p1s")}
+    assert m["plate"]["due"] and not m["rails"]["due"]
+    led.mark_done("p1s", "plate")
+    assert not {t["key"]: t for t in led.maintenance("p1s")}["plate"]["due"]
+
+
+def test_forecast_and_reorder():
+    led = Ledger(COLOURS)
+    led.add_stock("Bambu PLA Matte", "Charcoal", 0, 1000, T0)
+    led.observe_tray("p1s", "S", tray(30), T0 - dt.timedelta(days=9), False)
+    led.job_start("p1s", "x", T0 - dt.timedelta(days=9))
+    led.observe_tray("p1s", "S", tray(20), T0 - dt.timedelta(days=9), True)     # 100 g over 10 days
+    row = next(r for r in led.summary(T0.date()) if r["key"] == "bambu_pla_matte_charcoal")
+    assert row["avg_g_day"] == 10.0 and row["days_left"] == 20               # 200 g left
+    assert [r["key"] for r in led.reorder(T0.date(), 21)] == ["bambu_pla_matte_charcoal"]
+    led.mark_ordered("bambu_pla_matte_charcoal", T0.date())
+    assert led.reorder(T0.date(), 21) == []

@@ -18,6 +18,19 @@
           "low_spool_pct": "Spool low warning at",
           "humidity_pct": "AMS damp warning at"
         }
+      },
+      "costs": {
+        "title": "Costs and stock",
+        "description": "Used for the cost of each print and the shopping list. Pick the energy meter (kWh) of the plug your printers run from, if you have one.",
+        "data": {
+          "currency": "Currency",
+          "price_per_kg": "Filament price per kg",
+          "energy_entity": "Printers' energy meter (kWh, optional)",
+          "price_per_kwh": "Electricity price per kWh",
+          "price_entity": "Or a sensor with the current electricity price (optional)",
+          "reorder_days": "Put a colour on the shopping list when it will run out within",
+          "store_url": "Shop search link for reorders"
+        }
       }
     },
     "error": {
@@ -31,9 +44,12 @@
   "options": {
     "step": {
       "init": {
-        "title": "Printers",
-        "data": {
-          "printers": "Printers"
+        "title": "Bambu Print Deck settings",
+        "menu_options": {
+          "printers": "Printers and names",
+          "automations": "Automations and notifications",
+          "costs": "Costs and shopping list",
+          "spoolman": "Spoolman"
         }
       },
       "names": {
@@ -50,7 +66,36 @@
           "low_spool_pct": "Spool low warning at",
           "humidity_pct": "AMS damp warning at"
         }
+      },
+      "printers": {
+        "title": "Printers",
+        "data": {
+          "printers": "Printers"
+        }
+      },
+      "costs": {
+        "title": "Costs and stock",
+        "description": "Used for the cost of each print and the shopping list. Pick the energy meter (kWh) of the plug your printers run from, if you have one.",
+        "data": {
+          "currency": "Currency",
+          "price_per_kg": "Filament price per kg",
+          "energy_entity": "Printers' energy meter (kWh, optional)",
+          "price_per_kwh": "Electricity price per kWh",
+          "price_entity": "Or a sensor with the current electricity price (optional)",
+          "reorder_days": "Put a colour on the shopping list when it will run out within",
+          "store_url": "Shop search link for reorders"
+        }
+      },
+      "spoolman": {
+        "title": "Spoolman",
+        "description": "Optional. Your Spoolman address, for example http://192.168.1.20:7912. Bambu RFID spools are created in Spoolman and each print's grams are booked there. Leave empty to turn it off.",
+        "data": {
+          "spoolman_url": "Spoolman address"
+        }
       }
+    },
+    "error": {
+      "spoolman": "Couldn't reach Spoolman at that address. Check it opens in a browser from your network."
     }
   },
   "services": {
@@ -123,6 +168,24 @@
           "description": "Mark the spool as used up."
         }
       }
+    },
+    "maintenance_done": {
+      "name": "Maintenance done",
+      "description": "Mark a maintenance job done on a printer.",
+      "fields": {
+        "printer": {
+          "name": "Printer",
+          "description": "Printer name as shown on the page."
+        },
+        "task": {
+          "name": "Task",
+          "description": "plate, rails, nozzle, ams or filter."
+        }
+      }
+    },
+    "spoolman_sync": {
+      "name": "Sync with Spoolman",
+      "description": "Create any missing Bambu spools in Spoolman and update their locations."
     }
   }
 }

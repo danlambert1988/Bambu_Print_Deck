@@ -91,8 +91,10 @@ class Ledger:
     def __init__(self, colours: Colours, data: Optional[dict] = None):
         self.colours = colours
         self.data = data or {}
+        self.prices: dict = {}      # material ("Bambu PLA Matte") -> price per kg; "_default" for the rest
         for k, v in (("spools", {}), ("stock", {}), ("jobs", []), ("totals", {}), ("daily", {}),
-                     ("current", {}), ("colour_info", {}), ("events", []), ("printer_totals", {})):
+                     ("current", {}), ("colour_info", {}), ("events", []), ("printer_totals", {}),
+                     ("costs", {}), ("printer_hours", {}), ("maint", {}), ("ordered", {})):
             self.data.setdefault(k, v)
 
     # ------------------------------------------------------------------ colours
@@ -168,7 +170,8 @@ class Ledger:
 
     # ------------------------------------------------------------------ jobs
     def job_start(self, printer: str, task: str, when: dt.datetime) -> dict:
-        job = {"printer": printer, "task": task or "", "start": when.isoformat(), "by_colour": {}, "spools": {}}
+        job = {"printer": printer, "task": task or "", "start": when.isoformat(), "by_colour": {}, "spools": {},
+               "kwh": 0.0, "cost_energy": 0.0, "id": "%s-%s" % (slug(printer), when.strftime("%Y%m%d%H%M%S"))}
         self.data["current"][printer] = job
         return job
 
@@ -189,6 +192,7 @@ class Ledger:
                     if adj:
                         self._add_correction(key, adj, printer, when)
                     job["by_colour"][key] = round(g * f, 2)
+                job["spools"] = {sid: round(g * f, 2) for sid, g in job["spools"].items()}
             elif feeding is not None:
                 tray = read_tray(feeding)
                 if tray is not None:
@@ -197,6 +201,8 @@ class Ledger:
                     self._add_usage(info["key"], exact, printer, when)
                     self.data["current"].pop(printer, None)
                     sid = tray["uuid"] or None
+                    if sid:
+                        job["spools"][sid] = round(job["spools"].get(sid, 0.0) + exact, 2)
                     if sid and sid in self.data["spools"]:
                         sp = self.data["spools"][sid]
                         sp["used_g"] = round(sp.get("used_g", 0.0) + exact, 2)
@@ -206,6 +212,13 @@ class Ledger:
             job["minutes"] = round((when - dt.datetime.fromisoformat(job["start"])).total_seconds() / 60)
         except (TypeError, ValueError):
             job["minutes"] = None
+        if job.get("minutes"):
+            ph = self.data["printer_hours"]
+            ph[printer] = round(ph.get(printer, 0.0) + job["minutes"] / 60.0, 3)
+        job["cost_filament"] = round(sum(g / 1000.0 * self.price_per_kg(k) for k, g in job["by_colour"].items()), 2)
+        job["cost"] = round(job["cost_filament"] + job.get("cost_energy", 0.0), 2)
+        c = self.data["costs"].setdefault(when.date().isoformat(), {"filament": 0.0, "energy": 0.0, "kwh": 0.0})
+        c["filament"] = round(c["filament"] + job["cost_filament"], 2)
         self.data["jobs"].append(job)
         del self.data["jobs"][:-KEEP_JOBS]
         return job
@@ -220,6 +233,89 @@ class Ledger:
         d[pk] = round(max(0.0, d.get(pk, 0.0) + grams), 2)
         pt = self.data["printer_totals"]
         pt[printer] = round(max(0.0, pt.get(printer, 0.0) + grams), 2)
+
+    # ------------------------------------------------------------------ costs
+    def price_per_kg(self, colour_key: str) -> float:
+        info = self.data["colour_info"].get(colour_key) or {}
+        p = self.prices or {}
+        return float(p.get(info.get("material", ""), p.get("_default", 20.0)))
+
+    def add_energy(self, printers: list, kwh: float, price: float, when: dt.datetime) -> None:
+        """kWh used by the printers in one meter step, shared equally by those printing."""
+        if kwh <= 0:
+            return
+        c = self.data["costs"].setdefault(when.date().isoformat(), {"filament": 0.0, "energy": 0.0, "kwh": 0.0})
+        c["kwh"] = round(c["kwh"] + kwh, 4)
+        c["energy"] = round(c["energy"] + kwh * price, 4)
+        share = kwh / max(1, len(printers))
+        for pr in printers:
+            job = self.data["current"].get(pr)
+            if job is not None:
+                job["kwh"] = round(job.get("kwh", 0.0) + share, 4)
+                job["cost_energy"] = round(job.get("cost_energy", 0.0) + share * price, 4)
+
+    def cost_window(self, today: dt.date, days: int) -> dict:
+        out = {"filament": 0.0, "energy": 0.0, "kwh": 0.0}
+        for d, row in self.data["costs"].items():
+            try:
+                age = (today - dt.date.fromisoformat(d)).days
+            except ValueError:
+                continue
+            if 0 <= age < days:
+                for k in out:
+                    out[k] = round(out[k] + row.get(k, 0.0), 3)
+        out["total"] = round(out["filament"] + out["energy"], 2)
+        return out
+
+    # ------------------------------------------------------------------ maintenance
+    MAINT = {
+        "plate": ("Clean the build plate", 20),
+        "rails": ("Clean and lubricate rails and lead screws", 200),
+        "nozzle": ("Check the nozzle and hotend for wear and clogs", 300),
+        "ams": ("Check AMS feeders and PTFE tubes", 400),
+        "filter": ("Replace the carbon filter", 500),
+    }
+
+    def maintenance(self, printer: str) -> list:
+        hours = self.data["printer_hours"].get(printer, 0.0)
+        done = self.data["maint"].get(printer, {})
+        out = []
+        for key, (name, every) in self.MAINT.items():
+            since = round(hours - done.get(key, 0.0), 1)
+            out.append({"key": key, "name": name, "every_h": every, "since_h": since,
+                        "due": since >= every, "pct": min(100, round(100 * since / every))})
+        return out
+
+    def mark_done(self, printer: str, key: str) -> None:
+        self.data["maint"].setdefault(printer, {})[key] = self.data["printer_hours"].get(printer, 0.0)
+
+    # ------------------------------------------------------------------ history
+    def success(self, today: dt.date, days: int = 30) -> dict:
+        out: dict = {}
+        for j in self.data["jobs"]:
+            try:
+                age = (today - dt.date.fromisoformat(j["end"][:10])).days
+            except (KeyError, ValueError):
+                continue
+            if 0 <= age < days:
+                r = out.setdefault(j["printer"], {"done": 0, "failed": 0, "cancelled": 0})
+                r[{"finish": "done", "failed": "failed"}.get(j.get("status"), "cancelled")] += 1
+        for r in out.values():
+            n = r["done"] + r["failed"] + r["cancelled"]
+            r["rate"] = round(100 * r["done"] / n) if n else None
+        return out
+
+    def week_report(self, today: dt.date) -> dict:
+        jobs = [j for j in self.data["jobs"] if j.get("end") and 0 <= (today - dt.date.fromisoformat(j["end"][:10])).days < 7]
+        use = {k: g for k, g in self.window_usage(today, 7).items() if not k.startswith("printer:")}
+        top = max(use.items(), key=lambda kv: kv[1])[0] if use else None
+        info = self.data["colour_info"].get(top or "", {})
+        cost = self.cost_window(today, 7)
+        return {"prints": len(jobs), "done": sum(1 for j in jobs if j.get("status") == "finish"),
+                "failed": sum(1 for j in jobs if j.get("status") == "failed"),
+                "grams": round(sum(use.values())), "hours": round(sum((j.get("minutes") or 0) for j in jobs) / 60, 1),
+                "cost": cost["total"], "kwh": round(cost["kwh"], 2),
+                "top": ("%s %s" % (info.get("material", "").replace("Bambu ", ""), info.get("colour", ""))).strip() if top else None}
 
     # ------------------------------------------------------------------ stock
     def _open_roll(self, key: str, when: dt.datetime) -> bool:
@@ -278,6 +374,7 @@ class Ledger:
         """One row per colour: unopened rolls, part rolls, grams left on part rolls, grams in stock, and
         grams used today, this week (7 days), this month (30) and this year (365). Most used first."""
         wins = {n: self.window_usage(today, d) for n, d in (("day", 1), ("week", 7), ("month", 30), ("year", 365))}
+        days_used = max(1, min(30, (today - min((dt.date.fromisoformat(d) for d in self.data["daily"]), default=today)).days + 1))
         keys = set(self.data["stock"]) | set(self.data["totals"]) | {sp["colour"] for sp in self.data["spools"].values()}
         rows = []
         for k in keys:
@@ -288,12 +385,30 @@ class Ledger:
             part_g = sum(sp["weight_g"] * sp["remain_pct"] / 100.0 for sp in parts if sp.get("remain_pct", -1) > 0)
             roll_g = float(st.get("roll_g") or DEFAULT_ROLL_G)
             full = int(st.get("count", 0))
-            rows.append(dict(info, full_rolls=full, part_rolls=len(parts), part_g=round(part_g),
+            avg = wins["month"].get(k, 0.0) / days_used
+            stock_g = full * roll_g + part_g
+            rows.append(dict(info, avg_g_day=round(avg, 1), days_left=(round(stock_g / avg) if avg > 0 else None),
+                             price_kg=self.price_per_kg(k), stock_value=round(stock_g / 1000 * self.price_per_kg(k), 2),
+                             full_rolls=full, part_rolls=len(parts), part_g=round(part_g),
                              unknown_part=sum(1 for sp in parts if sp.get("remain_pct", -1) < 0),
                              stock_g=round(full * roll_g + part_g), roll_g=roll_g,
                              used_total_g=round(self.data["totals"].get(k, 0.0), 1),
                              **{"used_%s_g" % n: round(w.get(k, 0.0), 1) for n, w in wins.items()}))
         return sorted(rows, key=lambda r: (-r["used_month_g"], -r["used_total_g"], r["material"], r["colour"]))
+
+    def reorder(self, today: dt.date, within_days: int = 14) -> list:
+        """Colours to buy: running out within `within_days` at your 30-day rate, or none left that you use."""
+        out = []
+        for r in self.summary(today):
+            soon = r["days_left"] is not None and r["days_left"] <= within_days
+            empty = r["used_month_g"] > 0 and r["full_rolls"] == 0 and r["part_g"] < 250
+            until = self.data["ordered"].get(r["key"])
+            if (soon or empty) and not (until and until >= today.isoformat()):
+                out.append(r)
+        return out
+
+    def mark_ordered(self, key: str, today: dt.date, days: int = 10) -> None:
+        self.data["ordered"][key] = (today + dt.timedelta(days=days)).isoformat()
 
     def daily_series(self, today: dt.date, days: int = 90, top: int = 8) -> dict:
         """Per-colour grams per day for the last `days` days, the `top` most used colours (rest as Other)."""

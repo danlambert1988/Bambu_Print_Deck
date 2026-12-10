@@ -1,5 +1,5 @@
 /* Bambu Print Deck sidebar page: Live, Controls, Filament, Stats.
- * Finds every printer and every ha-bambulab entity itself (websocket bambu_print_deck/fleet), so there is
+ * Finds every printer and every ha-bambulab entity itself (websocket bambu_print_deck/printers), so there is
  * nothing to configure. Uses the Bambu Print Deck cards and Home Assistant's own cards (cameras, graphs).
  */
 const TABS = [
@@ -78,6 +78,13 @@ const CSS = `
   .switch { position: relative; width: 40px; height: 22px; border-radius: 11px; background: var(--bf-line); cursor: pointer; transition: background .2s; flex: none; }
   .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .2s; }
   .switch.on { background: var(--bf-accent); } .switch.on::after { left: 21px; }
+  .bar6 { height: 6px; border-radius: 3px; background: var(--bf-line); overflow: hidden; margin-top: 4px; }
+  .bar6 > i { display: block; height: 100%; border-radius: 3px; transition: width .6s; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .shot { border-radius: 12px; overflow: hidden; background: var(--ha-card-background, var(--card-background-color)); border: 1px solid var(--bf-line); }
+  .shot .img { aspect-ratio: 4 / 3; background: var(--bf-tile) center / cover no-repeat; display: grid; place-items: center; color: var(--bf-muted); }
+  .shot .cap { padding: 8px 10px; font-size: 12px; }
+  .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
   .fade { animation: fade .25s ease; } @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
 `;
 
@@ -87,7 +94,7 @@ class PrintDeckPanel extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this.tab = (location.hash || "#live").slice(1);
     if (!TABS.find((t) => t[0] === this.tab)) this.tab = "live";
-    this.fleet = null;
+    this.deck = null;
     this.cards = [];          // elements that need hass
     this.armed = "";
     this._sig = "";
@@ -99,7 +106,7 @@ class PrintDeckPanel extends HTMLElement {
     this._hass = h;
     if (first) this.start();
     this.cards.forEach((c) => { c.hass = h; });
-    if (this.fleet) {
+    if (this.deck) {
       const sig = this.signature();
       if (sig !== this._sig) { this._sig = sig; this.refresh(); }
     }
@@ -110,7 +117,7 @@ class PrintDeckPanel extends HTMLElement {
     const v = (this._panel && this._panel.config && this._panel.config.version) || "0";
     try { await import(`/bambu_print_deck_static/print-deck-card.js?v=${v}`); } catch (e) { console.error("Bambu Print Deck cards", e); }
     try { this.helpers = await window.loadCardHelpers(); } catch (e) { this.helpers = null; }
-    try { this.fleet = await this._hass.callWS({ type: "bambu_print_deck/fleet" }); } catch (e) { this.fleet = { printers: [], error: String(e.message || e) }; }
+    try { this.deck = await this._hass.callWS({ type: "bambu_print_deck/printers" }); } catch (e) { this.deck = { printers: [], error: String(e.message || e) }; }
     this.build();
   }
   // ---------------------------------------------------------------- lookups
@@ -118,18 +125,20 @@ class PrintDeckPanel extends HTMLElement {
   val(id, d = "") { const s = this.st(id); return s ? s.state : d; }
   ents(p, domain, key) { return p.entities.filter((e) => e.id.startsWith(domain + ".") && (key === undefined || e.key === key || e.id.endsWith("_" + key))); }
   one(p, domain, key) { const e = this.ents(p, domain, key)[0]; return e ? e.id : `${domain}.${p.prefix}_${key}`; }
-  summary() { const id = this.fleet.summary; if (this.st(id)) return id; return Object.keys(this._hass.states).find((k) => k.endsWith("print_deck_filament_in_stock")) || id; }
+  summary() { const id = this.deck.summary; if (this.st(id)) return id; return Object.keys(this._hass.states).find((k) => k.endsWith("print_deck_filament_in_stock")) || id; }
   builtins() { return Object.keys(this._hass.states).filter((id) => id.startsWith("switch.") && this.st(id).attributes.bambu_print_deck_auto).sort(); }
+  sumAttrs() { const s = this.st(this.summary()); return s ? s.attributes : {}; }
+  money(v) { const A = this.sumAttrs(); return (A.currency || "£") + (Number(v) || 0).toFixed(2); }
   autos() { return Object.keys(this._hass.states).filter((id) => id.startsWith("automation.") && (AUTO_RX.test(id) || AUTO_RX.test(this.st(id).attributes.friendly_name || ""))).sort(); }
   signature() {
     // Only things the panel itself draws (cards update themselves).
-    if (this.tab === "live") return this.fleet.printers.map((p) => [this.val(p.prefix ? `sensor.${p.prefix}_print_status` : ""), this.val(`sensor.${p.prefix}_remaining_time`)].join()).join("|") + this.val(this.summary());
+    if (this.tab === "live") return this.deck.printers.map((p) => [this.val(p.prefix ? `sensor.${p.prefix}_print_status` : ""), this.val(`sensor.${p.prefix}_remaining_time`)].join()).join("|") + this.val(this.summary());
     if (this.tab === "controls") {
       const ids = [];
-      this.fleet.printers.forEach((p) => p.entities.forEach((e) => { if (/^(light|switch|fan|select|button|number)\./.test(e.id)) ids.push(e.id); }));
-      ids.push(...this.autos(), ...this.builtins());
+      this.deck.printers.forEach((p) => p.entities.forEach((e) => { if (/^(light|switch|fan|select|button|number)\./.test(e.id)) ids.push(e.id); }));
+      ids.push(...this.autos(), ...this.builtins(), this.summary());
       return ids.map((i) => { const s = this.st(i); return s ? s.state + (s.attributes.percentage ?? "") + (s.attributes.last_triggered || "") + (s.attributes.last_ran || "") + (s.attributes.needs_setup ? "n" : "") : ""; }).join("|")
-        + this.fleet.printers.map((p) => this.val(`sensor.${p.prefix}_print_status`) + this.val(this.one(p, "binary_sensor", "hybrid_mqtt_control_blocked"))).join() + this.armed;
+        + this.deck.printers.map((p) => this.val(`sensor.${p.prefix}_print_status`) + this.val(this.one(p, "binary_sensor", "hybrid_mqtt_control_blocked"))).join() + this.armed;
     }
     return "static";
   }
@@ -158,9 +167,9 @@ class PrintDeckPanel extends HTMLElement {
   renderTab() {
     const main = this.shadowRoot.getElementById("main");
     this.cards = [];
-    if (!this.fleet) { main.innerHTML = `<div class="empty">Loading…</div>`; return; }
-    if (!this.fleet.printers.length) {
-      main.innerHTML = `<div class="empty">No printers yet.<br><span class="small">${this.fleet.error ? esc(this.fleet.error) : "Open Settings → Devices &amp; services → Bambu Print Deck → Configure and tick your printers."}</span></div>`;
+    if (!this.deck) { main.innerHTML = `<div class="empty">Loading…</div>`; return; }
+    if (!this.deck.printers.length) {
+      main.innerHTML = `<div class="empty">No printers yet.<br><span class="small">${this.deck.error ? esc(this.deck.error) : "Open Settings → Devices &amp; services → Bambu Print Deck → Configure and tick your printers."}</span></div>`;
       return;
     }
     main.innerHTML = `<div class="fade" id="tab"></div>`;
@@ -169,7 +178,7 @@ class PrintDeckPanel extends HTMLElement {
     this._sig = this.signature();
   }
   refresh() {
-    if (this.tab === "live") { const h = this.shadowRoot.getElementById("fleetstats"); if (h) h.innerHTML = this.fleetStats(); }
+    if (this.tab === "live") { const h = this.shadowRoot.getElementById("deckstats"); if (h) h.innerHTML = this.deckStats(); }
     if (this.tab === "controls") { const c = this.shadowRoot.getElementById("ctlroot"); if (c) c.innerHTML = this.controlsHtml(); }
   }
   card(cfg) {
@@ -181,14 +190,14 @@ class PrintDeckPanel extends HTMLElement {
     return el;
   }
   // ---------------------------------------------------------------- LIVE
-  fleetStats() {
-    const ps = this.fleet.printers;
+  deckStats() {
+    const ps = this.deck.printers;
     const printing = ps.filter((p) => PRINTING.includes(this.val(`sensor.${p.prefix}_print_status`)));
     let next = null;
     printing.forEach((p) => { const h = parseFloat(this.val(`sensor.${p.prefix}_remaining_time`)); if (isFinite(h) && (!next || h < next.h)) next = { p, h }; });
     const sum = this.st(this.summary());
     const A = sum ? sum.attributes : {};
-    const low = (A.low || []).length;
+    const low = (A.reorder || A.low || []).length;
     const today = parseFloat(this.val("sensor.print_deck_used_today", "0")) || 0;
     const fmtH = (h) => (h >= 1 ? Math.floor(h) + "h " : "") + Math.round((h % 1) * 60) + "m";
     const offline = ps.filter((p) => this.val(this.one(p, "binary_sensor", "online")) === "off").length;
@@ -197,12 +206,13 @@ class PrintDeckPanel extends HTMLElement {
       <div class="stat" ${next ? `data-e="sensor.${next.p.prefix}_remaining_time"` : ""}><div class="l">Next to finish</div><div class="v">${next ? fmtH(next.h) : "–"}</div><div class="s">${next ? esc(next.p.name) : "nothing printing"}</div></div>
       <div class="stat" data-e="sensor.print_deck_used_today"><div class="l">Used today</div><div class="v">${Math.round(today)} g</div><div class="s">all printers</div></div>
       <div class="stat" ${sum ? `data-e="${sum.entity_id}"` : ""}><div class="l">Filament in stock</div><div class="v">${sum ? (parseFloat(sum.state) / 1000).toFixed(1) + " kg" : "–"}</div><div class="s">${sum ? (A.full_rolls || 0) + " unopened · " + (A.part_rolls || 0) + " part rolls" : ""}</div></div>
+      <div class="stat" data-e="sensor.print_deck_cost_month"><div class="l">Cost, last 30 days</div><div class="v">${this.money(((A.costs || {}).month || {}).total)}</div><div class="s">filament + electricity</div></div>
       <div class="stat" data-tab-go="filament"><div class="l">Running low</div><div class="v" style="color:${low ? "var(--bf-red)" : "inherit"}">${low}</div><div class="s">${low ? "colours to reorder" : "nothing to reorder"}</div></div>`;
   }
   live(root) {
-    root.innerHTML = `<div class="stats" id="fleetstats">${this.fleetStats()}</div><div class="grid" id="g"></div>`;
+    root.innerHTML = `<div class="stats" id="deckstats">${this.deckStats()}</div><div class="grid" id="g"></div>`;
     const g = root.querySelector("#g");
-    this.fleet.printers.forEach((p) => {
+    this.deck.printers.forEach((p) => {
       const col = document.createElement("div");
       col.className = "stack";
       col.appendChild(this.card({ type: "custom:print-deck-printer", printer: p.prefix, name: p.name }));
@@ -219,7 +229,7 @@ class PrintDeckPanel extends HTMLElement {
   // ---------------------------------------------------------------- CONTROLS
   controls(root) { root.innerHTML = `<div id="ctlroot">${this.controlsHtml()}</div>`; }
   controlsHtml() {
-    const ps = this.fleet.printers;
+    const ps = this.deck.printers;
     const lights = ps.flatMap((p) => this.ents(p, "light").map((e) => e.id));
     const anyOn = lights.some((l) => this.val(l) === "on");
     const autos = this.autos();
@@ -229,6 +239,8 @@ class PrintDeckPanel extends HTMLElement {
         <button class="btn" data-act="refresh"><ha-icon icon="mdi:refresh"></ha-icon>Refresh all printers</button>
       </div>
       <div class="grid">${ps.map((p) => this.printerControls(p)).join("")}</div>
+      <div class="sect">Care</div>
+      <div class="grid">${this.careHtml()}</div>
       <div class="sect">Bambu Print Deck automations</div>
       <div class="grid">${this.builtins().map((a) => { const s = this.st(a); const A = s.attributes; const on = s.state === "on";
         return `<ha-card class="c"><div class="row between" style="flex-wrap:nowrap">
@@ -249,6 +261,22 @@ class PrintDeckPanel extends HTMLElement {
           <td><button class="btn" style="padding:5px 10px" data-act="run" data-id="${a}"><ha-icon icon="mdi:play"></ha-icon>Run</button></td>
           <td style="text-align:right"><div class="switch ${s.state === "on" ? "on" : ""}" data-act="toggle" data-id="${a}"></div></td></tr>`; }).join("")}
       </table></ha-card>` : ""}`;
+  }
+  careHtml() {
+    const A = this.sumAttrs();
+    const M = A.maintenance || {};
+    return this.deck.printers.map((p) => {
+      const tasks = M[p.name] || [];
+      const hrs = (A.printer_hours || {})[p.name] || 0;
+      const due = tasks.filter((t) => t.due).length;
+      return `<ha-card class="c"><div class="row between"><div class="title">${esc(p.name)}</div>
+        <span class="pill ${due ? "warn" : "on"}">${due ? due + " due" : "All good"} · ${Math.round(hrs)} h printed</span></div>
+        ${tasks.map((t) => `<div style="margin-top:10px"><div class="row between small"><span>${esc(t.name)}</span>
+          <span class="row" style="gap:8px"><span class="muted">${Math.round(t.since_h)} / ${t.every_h} h</span>
+          ${t.due || t.pct >= 80 ? `<button class="btn" style="padding:4px 10px" data-act="maint" data-p="${esc(p.name)}" data-t="${t.key}"><ha-icon icon="mdi:check"></ha-icon>Done</button>` : ""}</span></div>
+          <div class="bar6"><i style="width:${t.pct}%;background:${t.due ? "var(--bf-red)" : t.pct >= 80 ? "var(--bf-amber)" : "var(--bf-accent)"}"></i></div></div>`).join("")}
+      </ha-card>`;
+    }).join("");
   }
   printerControls(p) {
     const status = this.val(`sensor.${p.prefix}_print_status`, "unknown");
@@ -291,6 +319,22 @@ class PrintDeckPanel extends HTMLElement {
   }
   // ---------------------------------------------------------------- FILAMENT / STATS
   filament(root) {
+    const A = this.sumAttrs();
+    const rows = (A.colours || []).filter((r) => (A.reorder || []).includes(r.key));
+    const sm = A.spoolman;
+    const top = document.createElement("div");
+    top.innerHTML = `
+      ${rows.length ? `<ha-card class="c" style="margin-bottom:16px"><div class="row between"><div class="title">Shopping list</div>
+        <span class="small muted">Also in your to-do lists as Print Deck shopping list</span></div>
+        <table style="margin-top:6px"><tr><th>Colour</th><th>Runs out</th><th>Use</th><th>Left</th><th></th></tr>
+        ${rows.map((r) => `<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${r.hex};vertical-align:middle;margin-right:8px"></span>${esc(r.material.replace("Bambu ", ""))} ${esc(r.colour)}</td>
+          <td>${r.days_left === null || r.days_left === undefined ? "<b style='color:var(--bf-red)'>now</b>" : "in about " + r.days_left + " days"}</td>
+          <td class="small muted">${r.avg_g_day} g a day</td><td>${r.stock_g} g</td>
+          <td style="text-align:right"><button class="btn" style="padding:5px 10px" data-act="ordered" data-k="${r.key}"><ha-icon icon="mdi:cart-check"></ha-icon>Ordered</button></td></tr>`).join("")}
+        </table></ha-card>` : ""}
+      ${sm ? `<div class="row" style="margin-bottom:12px"><span class="pill ${sm.ok ? "on" : "bad"}">Spoolman ${sm.ok ? "connected · " + sm.linked + " spools linked" : "not reachable"}</span>
+        <button class="btn" style="padding:5px 10px" data-act="sync"><ha-icon icon="mdi:sync"></ha-icon>Sync now</button></div>` : ""}`;
+    root.appendChild(top);
     const g = document.createElement("div");
     g.className = "stack";
     g.appendChild(this.card({ type: "custom:print-deck-stock", entity: this.summary() }));
@@ -299,8 +343,21 @@ class PrintDeckPanel extends HTMLElement {
   stats(root) {
     root.innerHTML = `<div class="stack" id="s"></div>`;
     const s = root.querySelector("#s");
+    const A = this.sumAttrs();
+    const C = A.costs || {};
+    const head = document.createElement("div");
+    const succ = A.success || {};
+    head.innerHTML = `<div class="kpi" style="margin-bottom:16px">
+      ${[["week", "Last 7 days"], ["month", "Last 30 days"], ["year", "Last 12 months"]].map(([k, l]) => { const c = C[k] || {};
+        return `<div class="stat" data-e="sensor.print_deck_cost_month"><div class="l">Cost, ${l.toLowerCase()}</div><div class="v">${this.money(c.total)}</div>
+          <div class="s">${this.money(c.filament)} filament · ${this.money(c.energy)} power (${(c.kwh || 0).toFixed(1)} kWh)</div></div>`; }).join("")}
+      ${Object.entries(succ).map(([p, r]) => `<div class="stat"><div class="l">${esc(p)} success, 30 days</div>
+        <div class="v" style="color:${r.rate >= 90 ? "var(--bf-green)" : r.rate >= 70 ? "var(--bf-amber)" : "var(--bf-red)"}">${r.rate === null ? "–" : r.rate + "%"}</div>
+        <div class="s">${r.done} done · ${r.failed} failed · ${r.cancelled} cancelled</div></div>`).join("")}
+    </div>`;
+    s.appendChild(head);
     s.appendChild(this.card({ type: "custom:print-deck-usage", entity: this.summary() }));
-    const ps = this.fleet.printers;
+    const ps = this.deck.printers;
     const used = ps.map((p) => Object.keys(this._hass.states).find((k) => k.startsWith("sensor.") && k.includes("print_deck") && k.endsWith("_used") && this._hass.states[k].attributes.friendly_name && this._hass.states[k].attributes.friendly_name.includes(p.name + " filament"))).filter(Boolean);
     const hum = ps.flatMap((p) => p.entities.filter((e) => /^sensor\..*_ams_\d+_humidity$/.test(e.id)).map((e) => ({ entity: e.id, name: p.name + " AMS " + e.id.match(/_ams_(\d+)_/)[1] })));
     const hours = ps.map((p) => p.entities.find((e) => e.key === "total_usage" || e.id.endsWith("_total_usage"))).filter(Boolean);
@@ -313,6 +370,23 @@ class PrintDeckPanel extends HTMLElement {
     if (hum.length) {
       sect("AMS humidity");
       s.appendChild(this.card({ type: "statistics-graph", title: "Humidity in each AMS (dry filament below 40%)", entities: hum, period: "hour", days_to_show: 7, stat_types: ["mean"], chart_type: "line" }));
+    }
+    const jobs = (A.jobs || []).slice(0, 24);
+    if (jobs.length) {
+      sect("Print history");
+      const gal = document.createElement("div");
+      gal.className = "gallery";
+      const ci = A.colour_info || {};
+      gal.innerHTML = jobs.map((j) => `<div class="shot"><div class="img" data-job="${esc(j.id || "")}">${j.photo ? "" : '<ha-icon icon="mdi:image-off-outline"></ha-icon>'}</div>
+        <div class="cap"><div class="row between"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px">${esc(j.task || "Print")}</b>
+          <span class="pill ${j.status === "finish" ? "on" : j.status === "failed" ? "bad" : "warn"}" style="font-size:10px">${j.status === "finish" ? "Done" : titleCase(j.status)}</span></div>
+          <div class="muted" style="margin-top:4px">${esc(j.printer)} · ${new Date(j.end).toLocaleDateString([], { day: "numeric", month: "short" })} · ${Math.round(j.grams || 0)} g${j.cost !== undefined ? " · " + this.money(j.cost) : ""}</div>
+          <div class="row" style="gap:3px;margin-top:4px">${Object.keys(j.by_colour || {}).map((k) => `<span title="${esc((ci[k] || {}).colour || k)}" style="width:10px;height:10px;border-radius:50%;background:${(ci[k] || {}).hex || "#888"}"></span>`).join("")}</div></div></div>`).join("");
+      s.appendChild(gal);
+      const want = jobs.filter((j) => j.photo && j.id).map((j) => j.id);
+      if (want.length) this._hass.callWS({ type: "bambu_print_deck/photos", jobs: want }).then((urls) => {
+        gal.querySelectorAll("[data-job]").forEach((el) => { const u = urls[el.dataset.job]; if (u) el.style.backgroundImage = `url("${u}")`; });
+      }).catch(() => {});
     }
     const g = grid();
     if (hours.length) g.appendChild(this.card({ type: "entities", title: "Printer hours", entities: hours.map((h, i) => ({ entity: h.id, name: ps.find((p) => p.entities.includes(h)).name })) }));
@@ -339,9 +413,12 @@ class PrintDeckPanel extends HTMLElement {
       case "toggle": this.call("homeassistant", "toggle", { entity_id: id }); break;
       case "select": this.call("select", "select_option", { entity_id: id, option: t.dataset.v }); break;
       case "run": this.call("automation", "trigger", { entity_id: id }); break;
+      case "maint": this.call("bambu_print_deck", "maintenance_done", { printer: t.dataset.p, task: t.dataset.t }); break;
+      case "ordered": this.call("todo", "update_item", { entity_id: "todo.print_deck_shopping_list", item: t.dataset.k, status: "completed" }); break;
+      case "sync": this.call("bambu_print_deck", "spoolman_sync", {}); break;
       case "settings": history.pushState(null, "", "/config/integrations/integration/bambu_print_deck"); window.dispatchEvent(new CustomEvent("location-changed")); break;
-      case "lights": this.call("light", t.dataset.v === "on" ? "turn_on" : "turn_off", { entity_id: this.fleet.printers.flatMap((p) => this.ents(p, "light").map((e) => e.id)) }); break;
-      case "refresh": this.fleet.printers.forEach((p) => { const b = this.ents(p, "button", "force_refresh")[0]; if (b) this.call("button", "press", { entity_id: b.id }); }); break;
+      case "lights": this.call("light", t.dataset.v === "on" ? "turn_on" : "turn_off", { entity_id: this.deck.printers.flatMap((p) => this.ents(p, "light").map((e) => e.id)) }); break;
+      case "refresh": this.deck.printers.forEach((p) => { const b = this.ents(p, "button", "force_refresh")[0]; if (b) this.call("button", "press", { entity_id: b.id }); }); break;
     }
   }
   onChange(ev) {

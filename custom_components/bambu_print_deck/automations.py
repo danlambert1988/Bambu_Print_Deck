@@ -26,15 +26,18 @@ AUTOS = {
     "first_layer": ("First layer check", "Notify with a camera snapshot once the first layer is down.", True),
     "spool_low": ("Spool running low", "Notify when the spool feeding a print drops below the low level.", True),
     "humidity": ("AMS too damp", "Notify (at most once a day per AMS) when AMS humidity is high.", True),
+    "maintenance": ("Maintenance due", "Notify when a printer is due a service, from its print hours.", True),
+    "reorder": ("Time to reorder", "Notify when a colour you use will run out within your reorder window.", True),
+    "weekly": ("Weekly report", "Sunday 6pm: prints, success rate, grams, cost and anything due.", True),
     "fume": ("Fume extractor", "Run your extractor while any printer prints, then off after a delay.", False),
     "lights": ("Chamber lights", "Chamber light on while printing (for the camera), off when it ends.", False),
 }
 
 
-class FleetAutomations:
-    def __init__(self, hass: HomeAssistant, fleet):
+class DeckAutomations:
+    def __init__(self, hass: HomeAssistant, deck):
         self.hass = hass
-        self.fleet = fleet
+        self.deck = deck
         self._fume_off = None
         self._warned: dict = {}
         self.last_notification: dict | None = None
@@ -42,25 +45,25 @@ class FleetAutomations:
     # ---------------------------------------------------------------- state
     @property
     def data(self) -> dict:
-        d = self.fleet.ledger.data.setdefault("autos", {})
+        d = self.deck.ledger.data.setdefault("autos", {})
         for k, (_, _, default) in AUTOS.items():
             d.setdefault(k, {"on": default, "last": None})
         return d
 
     @property
     def opts(self) -> dict:
-        return {**self.fleet.entry.data, **self.fleet.entry.options}
+        return {**self.deck.entry.data, **self.deck.entry.options}
 
     def on(self, key: str) -> bool:
         return bool(self.data[key]["on"])
 
     def set(self, key: str, value: bool) -> None:
         self.data[key]["on"] = bool(value)
-        self.fleet.save()
+        self.deck.save()
 
     def ran(self, key: str) -> None:
         self.data[key]["last"] = dt_util.now().isoformat()
-        self.fleet.save()
+        self.deck.save()
 
     # ---------------------------------------------------------------- helpers
     def targets(self) -> list:
@@ -121,7 +124,7 @@ class FleetAutomations:
     @callback
     def status_changed(self, p: dict, old: str, new: str) -> None:
         name = p["name"]
-        task = self.fleet.task(p) or "Print"
+        task = self.deck.task(p) or "Print"
         started = new in PRINTING and old not in PRINTING
         if started:
             self._warned.pop(("low", name), None)
@@ -149,7 +152,7 @@ class FleetAutomations:
     @callback
     def other_changed(self, p: dict, eid: str, new, old) -> None:
         name = p["name"]
-        printing = self.fleet.printing(p)
+        printing = self.deck.printing(p)
         if eid == self.find(p, "sensor", "current_layer") and printing and self.on("first_layer"):
             try:
                 was, now = int(float(old.state)) if old else 0, int(float(new.state))
@@ -189,12 +192,62 @@ class FleetAutomations:
                             f"Humidity is {rh:.0f}%. Dry the filament or change the desiccant.", tag=f"bf_rh_{eid}")
                 self.ran("humidity")
 
+    # ---------------------------------------------------------------- care, stock and reports
+    def maintenance_check(self, p: dict) -> None:
+        if not self.on("maintenance"):
+            return
+        due = [t for t in self.deck.ledger.maintenance(p["name"]) if t["due"]]
+        told = self.data["maintenance"].setdefault("told", {})
+        fresh = [t for t in due if t["key"] not in told.get(p["name"], [])]
+        if fresh:
+            told[p["name"]] = sorted(set(told.get(p["name"], [])) | {t["key"] for t in fresh})
+            self.notify(f"{p['name']}: maintenance due", "; ".join(t["name"] for t in fresh) + ".", tag=f"bf_{p['prefix']}_care")
+            self.ran("maintenance")
+
+    def maintenance_done(self, printer: str, key: str) -> None:
+        told = self.data["maintenance"].setdefault("told", {})
+        told[printer] = [k for k in told.get(printer, []) if k != key]
+
+    def reorder_check(self, rows: list) -> None:
+        if not self.on("reorder"):
+            return
+        told = self.data["reorder"].setdefault("told", [])
+        fresh = [r for r in rows if r["key"] not in told]
+        told[:] = [k for k in told if k in {r["key"] for r in rows}] + [r["key"] for r in fresh]
+        if fresh:
+            names = ", ".join(f"{r['material'].replace('Bambu ', '')} {r['colour']}" for r in fresh)
+            self.notify("Time to reorder filament", f"Running low: {names}. They're on your Print Deck shopping list.",
+                        tag="bf_reorder")
+            self.ran("reorder")
+
+    def weekly_report(self) -> None:
+        if not self.on("weekly"):
+            return
+        led = self.deck.ledger
+        today = dt_util.now().date()
+        r = led.week_report(today)
+        cur = self.opts.get("currency", "£")
+        due = sum(1 for p in self.deck.printers for t in led.maintenance(p["name"]) if t["due"])
+        low = len(led.reorder(today, int(self.opts.get("reorder_days", 14))))
+        if not r["prints"]:
+            msg = "No prints this week."
+        else:
+            rate = f", {round(100 * r['done'] / r['prints'])}% succeeded" if r["prints"] else ""
+            msg = (f"{r['prints']} prints{rate}. {r['grams']} g of filament over {r['hours']} h, about {cur}{r['cost']:.2f}"
+                   + (f". Most used: {r['top']}" if r["top"] else "") + ".")
+        if due:
+            msg += f" {due} maintenance job{'s' if due > 1 else ''} due."
+        if low:
+            msg += f" {low} colour{'s' if low > 1 else ''} to reorder."
+        self.notify("Your printing week", msg, tag="bf_weekly")
+        self.ran("weekly")
+
     # ---------------------------------------------------------------- fume extractor
     def _fume_check(self) -> None:
         ent = self.opts.get(CONF_FUME)
         if not ent or not self.on("fume"):
             return
-        any_printing = any(self.fleet.printing(p) for p in self.fleet.printers)
+        any_printing = any(self.deck.printing(p) for p in self.deck.printers)
         if any_printing:
             if self._fume_off:
                 self._fume_off()
@@ -209,7 +262,7 @@ class FleetAutomations:
             @callback
             def _off(_now) -> None:
                 self._fume_off = None
-                if not any(self.fleet.printing(p) for p in self.fleet.printers):
+                if not any(self.deck.printing(p) for p in self.deck.printers):
                     self._call("homeassistant", "turn_off", ent)
 
             self._fume_off = async_call_later(self.hass, delay, _off)

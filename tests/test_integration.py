@@ -45,6 +45,8 @@ async def test_print_run_and_stock(hass: HomeAssistant):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
     assert result["type"] == "form" and result["step_id"] == "automations"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "costs"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
 
@@ -69,16 +71,17 @@ async def test_print_run_and_stock(hass: HomeAssistant):
     assert summ.attributes["jobs"][0]["grams"] == 28.0 and summ.attributes["jobs"][0]["exact"]
 
 
-async def test_fleet_websocket(hass: HomeAssistant, hass_ws_client):
+async def test_printers_websocket(hass: HomeAssistant, hass_ws_client):
     from homeassistant.setup import async_setup_component
     await setup_printer(hass)
     assert await async_setup_component(hass, "websocket_api", {})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await hass.async_block_till_done()
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "bambu_print_deck/fleet"})
+    await ws.send_json({"id": 1, "type": "bambu_print_deck/printers"})
     msg = await ws.receive_json()
     assert msg["success"]
     p = msg["result"]["printers"][0]
@@ -95,6 +98,7 @@ async def test_automations(hass: HomeAssistant):
     await setup_printer(hass)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await hass.async_block_till_done()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
@@ -116,16 +120,77 @@ async def test_options_flow(hass: HomeAssistant):
     await setup_printer(hass)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await hass.async_block_till_done()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert r["type"] == "menu"
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "printers"})
     r = await hass.config_entries.options.async_configure(r["flow_id"], {"printers": ["src1"]})
     assert r["step_id"] == "names"
     r = await hass.config_entries.options.async_configure(r["flow_id"], {"src1": "Big P1S"})
-    assert r["step_id"] == "automations"
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"fume_off_minutes": 5, "low_spool_pct": 15, "humidity_pct": 45})
     assert r["type"] == "create_entry"
     await hass.async_block_till_done()
-    assert entry.options["names"] == {"src1": "Big P1S"} and entry.options["low_spool_pct"] == 15
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "costs"})
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"price_per_kg": 25, "reorder_days": 21})
+    assert r["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["names"] == {"src1": "Big P1S"} and entry.options["reorder_days"] == 21
     assert "Big P1S" in hass.states.get("sensor.print_deck_p1s_used").attributes["friendly_name"]
+
+
+async def _setup(hass, options=None):
+    await setup_printer(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.config_entries.flow.async_configure(result["flow_id"], options or {})
+    await hass.async_block_till_done()
+    return hass.config_entries.async_entries(DOMAIN)[0]
+
+
+async def test_energy_cost_todo_and_maintenance(hass: HomeAssistant):
+    hass.states.async_set("sensor.printers_energy", "10.0", {"unit_of_measurement": "kWh", "device_class": "energy"})
+    await _setup(hass, {"energy_entity": "sensor.printers_energy", "price_per_kwh": 0.30, "price_per_kg": 20})
+    hass.states.async_set("sensor.p1s_t_print_status", "running")
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.printers_energy", "10.5", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.p1s_t_ams_1_tray_1", "Bambu PLA Matte", tray(70))      # 100 g
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.p1s_t_print_status", "finish")
+    await hass.async_block_till_done()
+    s = hass.states.get("sensor.print_deck_filament_in_stock")
+    job = s.attributes["jobs"][0]
+    assert job["kwh"] == 0.5 and job["cost"] == 2.15                                  # £2 filament + £0.15 power
+    assert float(hass.states.get("sensor.print_deck_cost_month").state) == 2.15
+    assert hass.states.get("sensor.print_deck_p1s_maintenance_due") is not None
+    assert hass.states.get("todo.print_deck_shopping_list") is not None
+    await hass.services.async_call(DOMAIN, "maintenance_done", {"printer": "P1S", "task": "plate"}, blocking=True)
+
+
+async def test_spoolman_push(hass: HomeAssistant, aioclient_mock):
+    base = "http://spoolman.local:7912/api/v1"
+    aioclient_mock.get(f"{base}/info", json={"version": "0.22"})
+    aioclient_mock.get(f"{base}/field/spool", json=[{"key": "tag"}])
+    aioclient_mock.get(f"{base}/spool", json=[])
+    aioclient_mock.get(f"{base}/vendor", json=[{"id": 3, "name": "Bambu Lab"}])
+    aioclient_mock.get(f"{base}/filament", json=[])
+    aioclient_mock.post(f"{base}/filament", json={"id": 9})
+    aioclient_mock.post(f"{base}/spool", json={"id": 42})
+    aioclient_mock.patch(f"{base}/spool/42", json={"id": 42})
+    aioclient_mock.put(f"{base}/spool/42/use", json={"id": 42})
+    entry = await _setup(hass)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "spoolman_url": "http://spoolman.local:7912"})
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.p1s_t_print_status", "running")
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.p1s_t_ams_1_tray_1", "Bambu PLA Matte", tray(78))
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.p1s_t_print_status", "finish")
+    await hass.async_block_till_done()
+    calls = [(c[0], str(c[1])) for c in aioclient_mock.mock_calls]
+    assert ("POST", f"{base}/spool") in calls
+    use = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/spool/42/use")]
+    assert use and use[0][2] == {"use_weight": 20.0}

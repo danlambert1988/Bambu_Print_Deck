@@ -17,3 +17,8 @@ adjust_spool:
     spool_id: {required: true, selector: {text: {}}}
     remain_g: {selector: {number: {min: 0, max: 5000, unit_of_measurement: g, mode: box}}}
     finished: {default: false, selector: {boolean: {}}}
+maintenance_done:
+  fields:
+    printer: {required: true, example: P1S, selector: {text: {}}}
+    task: {required: true, selector: {select: {options: [plate, rails, nozzle, ams, filter]}}}
+spoolman_sync:

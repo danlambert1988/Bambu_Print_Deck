@@ -11,7 +11,7 @@
  * No dependencies: plain custom elements, SVG and CSS.
  */
 (() => {
-  const VERSION = "0.3.0";
+  const VERSION = "0.4.0";
   const SUMMARY = "sensor.print_deck_filament_in_stock";
   // The summary sensor's id can carry an area prefix (sensor.office_bambu_print_deck_...), so find it by what it holds.
   const findSummary = (hass, cfg) => {
@@ -431,7 +431,7 @@
             ${this.ui.addMat === "__other" ? `<div style="grid-column:1/-1"><label>Material name</label><input id="addMatName" placeholder="e.g. eSun PLA+"></div>` : ""}
           </div>` : ""}
         ${rows.length ? `<div class="scroll"><table>
-          <tr><th>Colour</th><th>Unopened</th><th class="n">Part rolls</th><th class="n">Left on part</th><th class="n">Total</th><th class="n">30 days</th></tr>
+          <tr><th>Colour</th><th>Unopened</th><th class="n">Part rolls</th><th class="n">Left on part</th><th class="n">Total</th><th class="n">30 days</th><th class="n">Runs out</th></tr>
           ${rows.map((r) => `
             <tr class="${lowSet.has(r.key) ? "low" : ""}">
               <td><div class="row" style="gap:8px"><span class="sw" style="background:${r.hex}"></span><div style="min-width:0"><div ${this.colourEnt(r.key)}>${esc(r.colour)}</div><div class="small muted">${esc((r.material || "").replace("Bambu ", "Bambu "))}${r.code ? " · " + r.code : ""}</div></div></div></td>
@@ -443,6 +443,7 @@
               <td class="n">${grams(r.part_g, "auto")}</td>
               <td class="n"><b>${grams(r.stock_g, "auto")}</b></td>
               <td class="n">${grams(r.used_month_g, "auto")}</td>
+              <td class="n">${r.days_left === null || r.days_left === undefined ? '<span class="muted">–</span>' : r.days_left <= 14 ? `<b style="color:var(--bf-red)">${r.days_left} d</b>` : r.days_left + " d"}</td>
             </tr>`).join("")}
         </table></div>
         ${lowSet.size ? `<div class="small" style="margin-top:8px;color:var(--bf-red)">Red edge: you've used it this month, have no unopened rolls and under 250 g left.</div>` : ""}`

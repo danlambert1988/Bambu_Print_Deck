@@ -13,6 +13,7 @@ from pathlib import Path
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
@@ -22,12 +23,15 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_NAMES, CONF_PRINTERS, DOMAIN, ENDED, PRINTING, SIGNAL_NEW_COLOUR, SIGNAL_UPDATE, STORE_VERSION
-from .automations import FleetAutomations
+from .const import (CONF_ENERGY, CONF_NAMES, CONF_PRICE_ENTITY, CONF_PRICE_KG, CONF_PRICE_KWH, CONF_PRINTERS,
+                    CONF_SPOOLMAN, DOMAIN, ENDED, PRINTING, SIGNAL_NEW_COLOUR, SIGNAL_UPDATE, STORE_VERSION)
+from .automations import DeckAutomations
 from .ledger import Colours, Ledger
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.TODO]
+PHOTO_DIR = "bambu_print_deck/photos"        # under the config folder, served only to signed-in users
+KEEP_PHOTOS = 300
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 KEYS = {"print_status": "status", "print_weight": "weight", "active_tray": "active", "task_name": "task"}
@@ -76,7 +80,7 @@ def resolve_printers(hass: HomeAssistant, entry_ids: list, names: dict) -> list:
     return out
 
 
-class Fleet:
+class PrintDeck:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry):
         self.hass = hass
         self.entry = entry
@@ -85,12 +89,16 @@ class Fleet:
         self.printers: list = []
         self.unsubs: list = []
         self.known_colours: set = set()
-        self.autos = FleetAutomations(hass, self)
+        self.autos = DeckAutomations(hass, self)
+        self.spoolman = None
+        self._tasks: set = set()
 
     async def start(self) -> None:
         raw = await self.hass.async_add_executor_job((Path(__file__).parent / "frontend" / "bambu_colors.json").read_text)
         self.ledger = Ledger(Colours(json.loads(raw)), await self.store.async_load())
         opts = {**self.entry.data, **self.entry.options}
+        self.opts = opts
+        self.ledger.prices = {"_default": float(opts.get(CONF_PRICE_KG, 20.0)), **(opts.get("material_prices") or {})}
         self.printers = resolve_printers(self.hass, opts.get(CONF_PRINTERS, []), opts.get(CONF_NAMES, {}))
         self.known_colours = set(self.ledger.data["totals"])
         watch = []
@@ -100,13 +108,22 @@ class Fleet:
             st = self.hass.states.get(p["status"])
             if st and st.state in PRINTING and p["name"] not in self.ledger.data["current"]:
                 self.ledger.job_start(p["name"], self.task(p), dt_util.now())
+        if opts.get(CONF_ENERGY):
+            self.unsubs.append(async_track_state_change_event(self.hass, [opts[CONF_ENERGY]], self._energy))
+        if opts.get(CONF_SPOOLMAN):
+            from .spoolman import Spoolman
+            self.spoolman = Spoolman(self.hass, opts[CONF_SPOOLMAN], self.ledger)
+            self._bg(self.spoolman.sync_spools())
         self.unsubs.append(async_track_state_change_event(self.hass, sorted(set(watch)), self._changed))
+        self.unsubs.append(async_track_time_change(self.hass, self._weekly, hour=18, minute=0, second=0))
         self.autos._fume_check()
         self.unsubs.append(async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=5))
         self.save()
 
     def stop(self) -> None:
         self.autos.stop()
+        for t in list(self._tasks):
+            t.cancel()
         for u in self.unsubs:
             u()
         self.unsubs.clear()
@@ -165,7 +182,9 @@ class Fleet:
                         exact = None
                     act = self.state(p.get("active"))
                     status = "failed" if new.state == "failed" else ("cancelled" if new.state == "idle" else "finish")
-                    self.ledger.job_end(p["name"], status, now, exact, dict(act.attributes) if act else None)
+                    job = self.ledger.job_end(p["name"], status, now, exact, dict(act.attributes) if act else None)
+                    if job:
+                        self._job_ended(p, job)
                 self.save()
                 self._auto(self.autos.status_changed, p, old.state if old else "", new.state)
                 return
@@ -177,6 +196,80 @@ class Fleet:
                 self._auto(self.autos.other_changed, p, eid, new, old)
                 return
 
+    # ------------------------------------------------------------------ after a print
+    def _bg(self, coro) -> None:
+        t = self.hass.async_create_background_task(coro, "bambu_print_deck")
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
+
+    def _job_ended(self, p: dict, job: dict) -> None:
+        self._bg(self._photo(p, job))
+        if self.spoolman:
+            self._bg(self.spoolman.book_job(job))
+        self._auto(self.autos.maintenance_check, p)
+        self.check_reorder()
+
+    def check_reorder(self) -> None:
+        from .const import CONF_REORDER_DAYS
+        self._auto(self.autos.reorder_check, self.ledger.reorder(dt_util.now().date(), int(self.opts.get(CONF_REORDER_DAYS, 14))))
+
+    async def _photo(self, p: dict, job: dict) -> None:
+        """A picture of the finished plate from the printer's camera, kept with the print log."""
+        cam = next((e["id"] for e in p["entities"] if e["id"].startswith("camera.")), None)
+        if not cam:
+            return
+        try:
+            from homeassistant.components.camera import async_get_image
+            img = await async_get_image(self.hass, cam, timeout=20)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Bambu Print Deck: no photo for %s: %s", job.get("id"), err)
+            return
+        folder = Path(self.hass.config.path(PHOTO_DIR))
+
+        def write() -> None:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{job['id']}.jpg").write_bytes(img.content)
+            files = sorted(folder.glob("*.jpg"), key=lambda f: f.stat().st_mtime)
+            for old in files[:-KEEP_PHOTOS]:
+                old.unlink(missing_ok=True)
+
+        await self.hass.async_add_executor_job(write)
+        job["photo"] = True
+        self.save()
+
+    def price_kwh(self) -> float:
+        ent = self.opts.get(CONF_PRICE_ENTITY)
+        if ent:
+            st = self.state(ent)
+            try:
+                v = float(st.state)
+                return v / 100.0 if v > 5 else v           # pence -> pounds when a tariff sensor reports pence
+            except (AttributeError, TypeError, ValueError):
+                pass
+        return float(self.opts.get(CONF_PRICE_KWH, 0.25))
+
+    @callback
+    def _energy(self, event: Event) -> None:
+        new, old = event.data.get("new_state"), event.data.get("old_state")
+        try:
+            delta = float(new.state) - float(old.state)
+        except (AttributeError, TypeError, ValueError):
+            return
+        unit = (new.attributes.get("unit_of_measurement") or "kWh").lower()
+        if unit == "wh":
+            delta /= 1000.0
+        if not 0 < delta < 5:                              # meter resets and jumps are not usage
+            return
+        printing = [p["name"] for p in self.printers if self.printing(p)]
+        if printing:
+            self.ledger.add_energy(printing, delta, self.price_kwh(), dt_util.now())
+            self.save()
+
+    @callback
+    def _weekly(self, now) -> None:
+        if now.weekday() == 6:                             # Sunday 18:00
+            self._auto(self.autos.weekly_report)
+
     def _auto(self, fn, *args) -> None:
         try:
             fn(*args)
@@ -185,6 +278,7 @@ class Fleet:
 
     @callback
     def _midnight(self, _now) -> None:
+        self.check_reorder()
         async_dispatcher_send(self.hass, SIGNAL_UPDATE)
 
 
@@ -197,30 +291,60 @@ ADJUST = vol.Schema({vol.Required("spool_id"): cv.string, vol.Optional("remain_g
 
 
 CARD_URL = "/bambu_print_deck_static"
+PHOTO_URL = "/api/bambu_print_deck/photo"
+
+
+class PhotoView(HomeAssistantView):
+    """Finished-plate photos. Signed-in users only (the panel asks for short-lived signed links)."""
+    url = PHOTO_URL + "/{job_id}"
+    name = "api:bambu_print_deck:photo"
+    requires_auth = True
+
+    async def get(self, request, job_id: str):
+        from aiohttp import web
+        if not re.fullmatch(r"[a-z0-9_]+-\d{14}", job_id):
+            return web.Response(status=404)
+        hass = request.app["hass"]
+        f = Path(hass.config.path(PHOTO_DIR)) / f"{job_id}.jpg"
+        if not await hass.async_add_executor_job(f.exists):
+            return web.Response(status=404)
+        return web.FileResponse(f, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "bambu_print_deck/photos", vol.Required("jobs"): [str]})
+@callback
+def ws_photos(hass: HomeAssistant, connection, msg) -> None:
+    from datetime import timedelta
+    from homeassistant.components.http.auth import async_sign_path
+    urls = {j: async_sign_path(hass, f"{PHOTO_URL}/{j}", timedelta(hours=1), refresh_token_id=connection.refresh_token_id) for j in msg["jobs"][:100]
+            if re.fullmatch(r"[a-z0-9_]+-\d{14}", j)}
+    connection.send_result(msg["id"], urls)
 PANEL_URL = "print-deck"
 
 
-@websocket_api.websocket_command({vol.Required("type"): "bambu_print_deck/fleet"})
+@websocket_api.websocket_command({vol.Required("type"): "bambu_print_deck/printers"})
 @callback
-def ws_fleet(hass: HomeAssistant, connection, msg) -> None:
+def ws_printers(hass: HomeAssistant, connection, msg) -> None:  # noqa: D401
     """The panel asks once: every tracked printer and every one of its ha-bambulab entities."""
-    fleets = list(hass.data.get(DOMAIN, {}).values())
+    decks = list(hass.data.get(DOMAIN, {}).values())
     printers = []
-    if fleets:
+    if decks:
         printers = [{"name": p["name"], "prefix": p["prefix"], "model": p["model"], "entry_id": p["entry_id"],
-                     "entities": p["entities"]} for p in fleets[0].printers]
+                     "entities": p["entities"]} for p in decks[0].printers]
     connection.send_result(msg["id"], {"printers": printers, "summary": "sensor.print_deck_filament_in_stock"})
 
 
 async def async_setup(hass: HomeAssistant, config) -> bool:
     """Serve the dashboard cards and load them on every dashboard, so there's no resource to add by hand."""
-    websocket_api.async_register_command(hass, ws_fleet)
+    websocket_api.async_register_command(hass, ws_printers)
+    websocket_api.async_register_command(hass, ws_photos)
     if getattr(hass, "http", None) is None:
         return True
     try:
         from homeassistant.components.http import StaticPathConfig
         from homeassistant.components.frontend import add_extra_js_url
 
+        hass.http.register_view(PhotoView())
         await hass.http.async_register_static_paths(
             [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "frontend"), False)])
         version = json.loads(await hass.async_add_executor_job((Path(__file__).parent / "manifest.json").read_text))["version"]
@@ -231,38 +355,55 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     return True
 
 
-def _fleet(hass: HomeAssistant) -> Fleet:
-    fleets = list(hass.data.get(DOMAIN, {}).values())
-    if not fleets:
+def _deck(hass: HomeAssistant) -> PrintDeck:
+    decks = list(hass.data.get(DOMAIN, {}).values())
+    if not decks:
         raise vol.Invalid("Bambu Print Deck is not set up")
-    return fleets[0]
+    return decks[0]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    fleet = Fleet(hass, entry)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = fleet
-    await fleet.start()
+    deck = PrintDeck(hass, entry)
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = deck
+    await deck.start()
 
     async def add_stock(call: ServiceCall) -> None:
-        f = _fleet(hass)
+        f = _deck(hass)
         f.ledger.add_stock(call.data["material"], call.data["colour"], call.data["rolls"], call.data["roll_g"],
                            dt_util.now(), call.data.get("hex"))
         f.save()
+        f.check_reorder()
 
     async def remove_stock(call: ServiceCall) -> None:
-        f = _fleet(hass)
+        f = _deck(hass)
         f.ledger.add_stock(call.data["material"], call.data["colour"], -abs(call.data["rolls"]),
                            call.data["roll_g"], dt_util.now())
         f.save()
 
     async def adjust_spool(call: ServiceCall) -> None:
-        f = _fleet(hass)
+        f = _deck(hass)
         f.ledger.adjust_spool(call.data["spool_id"], call.data.get("remain_g"), call.data["finished"])
         f.save()
 
     hass.services.async_register(DOMAIN, "add_stock", add_stock, ADD_STOCK)
     hass.services.async_register(DOMAIN, "remove_stock", remove_stock, ADD_STOCK)
     hass.services.async_register(DOMAIN, "adjust_spool", adjust_spool, ADJUST)
+
+    async def maintenance_done(call: ServiceCall) -> None:
+        f = _deck(hass)
+        f.ledger.mark_done(call.data["printer"], call.data["task"])
+        f.autos.maintenance_done(call.data["printer"], call.data["task"])
+        f.save()
+
+    async def spoolman_sync(call: ServiceCall) -> None:
+        f = _deck(hass)
+        if f.spoolman:
+            await f.spoolman.sync_spools()
+            f.save()
+
+    hass.services.async_register(DOMAIN, "maintenance_done", maintenance_done,
+                                 vol.Schema({vol.Required("printer"): cv.string, vol.Required("task"): cv.string}))
+    hass.services.async_register(DOMAIN, "spoolman_sync", spoolman_sync)
 
     await _register_panel(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -295,17 +436,17 @@ async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    fleet = hass.data[DOMAIN].pop(entry.entry_id, None)
-    if fleet:
-        fleet.stop()
-        await fleet.store.async_save(fleet.ledger.data)
+    deck = hass.data[DOMAIN].pop(entry.entry_id, None)
+    if deck:
+        deck.stop()
+        await deck.store.async_save(deck.ledger.data)
     if not hass.data[DOMAIN]:
         try:
             from homeassistant.components import frontend
             frontend.async_remove_panel(hass, PANEL_URL)
         except Exception:  # noqa: BLE001
             pass
-        for s in ("add_stock", "remove_stock", "adjust_spool"):
+        for s in ("add_stock", "remove_stock", "adjust_spool", "maintenance_done", "spoolman_sync"):
             hass.services.async_remove(DOMAIN, s)
     return ok
 
