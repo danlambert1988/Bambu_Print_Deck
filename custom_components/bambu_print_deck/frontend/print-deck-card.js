@@ -120,11 +120,34 @@
     for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
     for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
     if ((a.tagName === "INPUT" || a.tagName === "SELECT") && a.getRootNode().activeElement === a) return;
-    const ac = [...a.childNodes], bc = [...b.childNodes];
-    for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else a.appendChild(bc[i]); }
-    for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+    morphKids(a, b);
+  };
+  // Children are patched in order, except kept elements (a mounted camera or card): those are matched by key
+  // and moved, never patched into something else. Without this, a row appearing or disappearing above a camera
+  // (an alert, say) shifts everything by one and leaves the camera stranded in the wrong place.
+  const keyOf = (n) => n && n.nodeType === 1 && n.hasAttribute("data-keep")
+    ? (n.getAttribute("data-keep") || n.getAttribute("data-camid") || n.getAttribute("data-card") || "keep") : null;
+  const morphKids = (a, b) => {
+    const kept = new Map();
+    for (const n of a.childNodes) { const k = keyOf(n); if (k) kept.set(k, n); }
+    let cur = a.firstChild;
+    for (const nb of [...b.childNodes]) {
+      const k = keyOf(nb);
+      if (k) {
+        const old = kept.get(k);
+        if (old) { kept.delete(k); if (old !== cur) a.insertBefore(old, cur); else cur = cur.nextSibling; }
+        else a.insertBefore(nb, cur);
+        continue;
+      }
+      while (cur && keyOf(cur) && ![...b.childNodes].some((x) => keyOf(x) === keyOf(cur))) { const dead = cur; cur = cur.nextSibling; dead.remove(); }
+      if (cur && keyOf(cur)) { a.insertBefore(nb, cur); continue; }       // never turn a kept element into something else
+      if (cur) { const next = cur.nextSibling; morph(cur, nb); cur = next; }
+      else a.appendChild(nb);
+    }
+    while (cur) { const next = cur.nextSibling; cur.remove(); cur = next; }
   };
   window.__printDeckMorph = morph;
+  window.__printDeckMorphKids = morphKids;
   window.__printDeckColourName = (a) => colourName(a);
 
   class Base extends HTMLElement {
@@ -156,9 +179,7 @@
       const t = document.createElement("template");
       t.innerHTML = `<ha-card>${this.render()}</ha-card>`;
       const fresh = t.content.firstElementChild;
-      const ac = [...root.childNodes], bc = [...fresh.childNodes];
-      for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else root.appendChild(bc[i]); }
-      for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+      morphKids(root, fresh);
       this.afterPaint && this.afterPaint();
     }
     rerender() { this._sig = ""; this.hass = this._hass; }

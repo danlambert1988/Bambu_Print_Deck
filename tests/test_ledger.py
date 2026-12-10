@@ -205,3 +205,25 @@ def test_rename_printer_keeps_history():
     assert led.data["spools"]["A" * 32]["location"] == "Left P2S AMS1 T1"
     day = led.data["daily"][T0.date().isoformat()]
     assert day.get("printer:Left P2S") == 30.0 and "printer:P2S 1527" not in day
+
+
+def test_maintenance_waits_for_real_hours_and_repairs_zero_start():
+    led = Ledger(COLOURS)
+    led.set_hours("P1S", None)                       # offline at startup: no clocks yet
+    assert "P1S" not in led.data["maint"]
+    led.set_hours("P1S", 31)
+    assert all(t["since_h"] == 0 for t in led.maintenance("P1S"))
+    led2 = Ledger(COLOURS, {"maint": {"X2D": {k: 0.0 for k in Ledger.MAINT}}})
+    led2.set_hours("X2D", 84)                        # clocks started at 0 h by the old bug: restart from now
+    assert all(t["since_h"] == 0 for t in led2.maintenance("X2D"))
+    led2.mark_done("X2D", "plate")
+    led2.set_hours("X2D", 90)
+    assert led2.maintenance("X2D")[0]["since_h"] == 6
+
+
+def test_new_spool_in_a_slot_moves_the_old_one_to_the_shelf():
+    led = Ledger(COLOURS)
+    led.observe_tray("P2S", "AMS1 T1", tray(4, uuid="B" * 32), T0, False)
+    led.observe_tray("P2S", "AMS1 T1", tray(80, uuid="C" * 32), T0, False)
+    old, new = led.data["spools"]["B" * 32], led.data["spools"]["C" * 32]
+    assert old["location"] == "Shelf" and not old["loaded"] and new["location"] == "P2S AMS1 T1"

@@ -154,6 +154,7 @@ class Ledger:
                 sp.pop("remain_g", None)
                 sp.pop("stuck_pct", None)
             else:
+                self._take_slot(sid, "%s %s" % (printer, slot))
                 sp.update(weight_g=tray["weight_g"], last_seen=when.isoformat(), location="%s %s" % (printer, slot), loaded=True)
                 if tray["active"]:
                     sp["last_active"] = when.isoformat()
@@ -167,11 +168,19 @@ class Ledger:
             job = self.data["current"].get(printer)
             if job is not None:
                 job["spools"][sid] = round(job["spools"].get(sid, 0.0) + booked, 2)
-        sp.update(remain_pct=now_pct, weight_g=tray["weight_g"], last_seen=when.isoformat(),
-                  location="%s %s" % (printer, slot), loaded=True)
+        loc = "%s %s" % (printer, slot)
+        self._take_slot(sid, loc)
+        sp.update(remain_pct=now_pct, weight_g=tray["weight_g"], last_seen=when.isoformat(), location=loc, loaded=True)
         if tray["active"]:
             sp["last_active"] = when.isoformat()
         return booked
+
+    def _take_slot(self, sid: str, loc: str) -> None:
+        """One spool per slot: whatever was loaded here before is now on the shelf."""
+        for other, sp in self.data["spools"].items():
+            if other != sid and sp.get("loaded") and sp.get("location") == loc:
+                sp["loaded"] = False
+                sp["location"] = "Shelf"
 
     def unload_missing(self, printer: str, present: Iterable[str]) -> None:
         """Spools that were in this printer but are not any more are on the shelf."""
@@ -313,12 +322,17 @@ class Ledger:
             self.data["printer_hours"][printer] = round(hours, 2)
             if printer not in src:
                 src.append(printer)
-        if printer not in self.data["maint"]:
-            now_h = self.data["printer_hours"].get(printer, 0.0)
-            self.data["maint"][printer] = {k: now_h for k in self.MAINT}
+        if hours is None or hours < 0:
+            return                       # printer offline: wait for a real reading before starting the clocks
+        m = self.data["maint"].get(printer)
+        # First real reading, or clocks that were started at 0 h while the printer was offline (an older bug):
+        # start every maintenance job from the printer's hours now.
+        if m is None or (hours > 0 and m and all(v == 0 for v in m.values()) and not self.data.get("maint_marked", {}).get(printer)):
+            self.data["maint"][printer] = {k: round(hours, 2) for k in self.MAINT}
 
     def mark_done(self, printer: str, key: str) -> None:
         self.data["maint"].setdefault(printer, {})[key] = self.data["printer_hours"].get(printer, 0.0)
+        self.data.setdefault("maint_marked", {})[printer] = True
 
     # ------------------------------------------------------------------ history
     def success(self, today: dt.date, days: int = 30) -> dict:
@@ -378,8 +392,8 @@ class Ledger:
         if not old or not new or old == new:
             return
         d = self.data
-        for key in ("current", "printer_hours", "maint", "printer_totals"):
-            if old in d.get(key, {}) and new not in d[key]:
+        for key in ("current", "printer_hours", "maint", "printer_totals", "maint_marked"):
+            if old in (d.get(key) or {}) and new not in d[key]:
                 d[key][new] = d[key].pop(old)
         if old in d.get("hours_from_printer", []):
             d["hours_from_printer"] = [new if x == old else x for x in d["hours_from_printer"]]

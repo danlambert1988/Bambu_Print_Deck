@@ -291,6 +291,7 @@ class PrintDeckPanel extends HTMLElement {
     const morph = window.__printDeckMorph;
     const fresh = t.content.firstElementChild;
     if (!morph || !view.firstChild) { view.innerHTML = html; }
+    else if (window.__printDeckMorphKids) window.__printDeckMorphKids(view, fresh);
     else {
       const ac = [...view.childNodes], bc = [...fresh.childNodes];
       for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else view.appendChild(bc[i]); }
@@ -401,7 +402,7 @@ class PrintDeckPanel extends HTMLElement {
         ${cell("Door", door ? "Open" : "Closed", this.one(p, "binary_sensor", "door"), door ? "color:#ffb74d" : "")}
         ${cell("Airduct", bad(S("airduct_mode")) ? "–" : esc(titleCase(S("airduct_mode"))), `sensor.${p.prefix}_airduct_mode`)}
       </div>
-      ${!(pause || stop) ? `<div class="note">${svg("cloud", 14)}Cloud mode: light and camera only</div>` : blocked ? `<div class="note">${svg("cloud", 14)}Cloud mode: some controls may not respond</div>` : ""}
+      ${!(pause || stop) ? `<div class="note" title="This printer's firmware only accepts commands signed by Bambu's own apps. ha-bambulab gives full control when the printer is in LAN-only Developer Mode.">${svg("cloud", 14)}View only from Home Assistant: light and camera. Pause, stop, speed and fans need the printer's Developer Mode.</div>` : blocked ? `<div class="note">${svg("cloud", 14)}The printer is refusing some commands from Home Assistant</div>` : ""}
     </div>`;
   }
   careHtml() {
@@ -550,7 +551,7 @@ class PrintDeckPanel extends HTMLElement {
             ${this.shotImg(j)}
             <div class="cap"><b title="${esc(j.task || "")}">${esc((j.task || "Print").replace(/_/g, " "))}</b>
               <div class="muted" style="margin-top:3px">${esc(j.printer)} · ${new Date(j.end).toLocaleDateString([], { day: "numeric", month: "short" })} ${new Date(j.end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
-              <div class="row between" style="margin-top:6px"><span>${Math.round(j.grams || 0)} g${j.cost !== undefined ? " · " + this.money(j.cost) : ""}</span>
+              <div class="row between" style="margin-top:6px"><span title="${j.grams ? "" : "The printer didn't report a weight for this print"}">${j.grams ? Math.round(j.grams) + " g" : "– g"}${j.cost !== undefined ? " · " + this.money(j.cost) : ""}</span>
                 <span class="row" style="gap:3px">${Object.keys(j.by_colour || {}).slice(0, 4).map((k) => `<span style="width:10px;height:10px;border-radius:50%;background:${(ci[k] || {}).hex || "#888"}"></span>`).join("")}</span></div>
               <div style="margin-top:6px"><span class="pill ${j.status === "finish" ? "ok" : j.status === "failed" ? "bad" : "warn"}">${j.status === "finish" ? "Done" : titleCase(j.status)}</span></div></div></div>`).join("")}</div>`
             : `<div class="empty">Finished prints appear here with a preview of the model. Tap one to see the camera photo of the plate.</div>`}</div>
