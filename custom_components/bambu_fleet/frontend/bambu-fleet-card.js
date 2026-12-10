@@ -11,7 +11,7 @@
  * No dependencies: plain custom elements, SVG and CSS.
  */
 (() => {
-  const VERSION = "0.2.0";
+  const VERSION = "0.2.1";
   const SUMMARY = "sensor.bambu_fleet_filament_in_stock";
   // The summary sensor's id can carry an area prefix (sensor.office_bambu_fleet_...), so find it by what it holds.
   const findSummary = (hass, cfg) => {

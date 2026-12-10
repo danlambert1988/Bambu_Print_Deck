@@ -294,3 +294,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for s in ("add_stock", "remove_stock", "adjust_spool"):
             hass.services.async_remove(DOMAIN, s)
     return ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Deleting the integration deletes its logged data too, so a reinstall starts clean."""
+    await Store(hass, STORE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()
