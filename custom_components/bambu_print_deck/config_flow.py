@@ -7,7 +7,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .automations import CONF_FUME, CONF_FUME_OFF, CONF_HUMID, CONF_LOW, CONF_NOTIFY
+from .automations import CONF_FUME, CONF_FUME_OFF, CONF_HUMID, CONF_LOW, CONF_NOTIFY, CONF_POWER
 from .const import (CONF_CURRENCY, CONF_ENERGY, CONF_NAMES, CONF_PRICE_ENTITY, CONF_PRICE_KG, CONF_PRICE_KWH,
                     CONF_PRINTERS, CONF_REORDER_DAYS, CONF_SPOOLMAN, CONF_STORE, DEFAULT_STORE, DOMAIN, SOURCE_DOMAIN)
 
@@ -36,6 +36,8 @@ def auto_schema(hass, cur: dict) -> vol.Schema:
             selector.SelectSelectorConfig(options=phones, multiple=True, mode=selector.SelectSelectorMode.DROPDOWN)),
         vol.Optional(CONF_FUME, description={"suggested_value": cur.get(CONF_FUME)}): selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["switch", "fan", "light", "input_boolean"])),
+        vol.Optional(CONF_POWER, description={"suggested_value": cur.get(CONF_POWER)}): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["switch", "input_boolean"])),
         vol.Optional(CONF_FUME_OFF, default=cur.get(CONF_FUME_OFF, 10)): selector.NumberSelector(
             selector.NumberSelectorConfig(min=0, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX)),
         vol.Optional(CONF_LOW, default=cur.get(CONF_LOW, 10)): selector.NumberSelector(
@@ -128,7 +130,7 @@ class OptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_automations(self, user_input=None):
         if user_input is not None:
-            return self._save(user_input, drop=(CONF_FUME,))
+            return self._save(user_input, drop=(CONF_FUME, CONF_POWER))
         return self.async_show_form(step_id="automations", data_schema=auto_schema(self.hass, self.cur))
 
     async def async_step_costs(self, user_input=None):

@@ -355,7 +355,10 @@ def ws_printers(hass: HomeAssistant, connection, msg) -> None:  # noqa: D401
     if decks:
         printers = [{"name": p["name"], "prefix": p["prefix"], "model": p["model"], "entry_id": p["entry_id"],
                      "entities": p["entities"]} for p in decks[0].printers]
-    connection.send_result(msg["id"], {"printers": printers, "summary": "sensor.print_deck_filament_in_stock"})
+    opts = decks[0].opts if decks else {}
+    connection.send_result(msg["id"], {"printers": printers, "summary": "sensor.print_deck_filament_in_stock",
+                                       "fume": opts.get("fume_entity"), "power": opts.get("power_entity"),
+                                       "currency": opts.get("currency", "£")})
 
 
 async def async_setup(hass: HomeAssistant, config) -> bool:

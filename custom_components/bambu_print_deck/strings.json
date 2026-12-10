@@ -16,7 +16,8 @@
           "fume_entity": "Fume extractor or fan to run while printing (optional)",
           "fume_off_minutes": "Keep it running after the last print ends",
           "low_spool_pct": "Spool low warning at",
-          "humidity_pct": "AMS damp warning at"
+          "humidity_pct": "AMS damp warning at",
+          "power_entity": "Switch that powers the printers (optional; shown on the page, locked while printing)"
         }
       },
       "costs": {
@@ -64,7 +65,8 @@
           "fume_entity": "Fume extractor or fan to run while printing (optional)",
           "fume_off_minutes": "Keep it running after the last print ends",
           "low_spool_pct": "Spool low warning at",
-          "humidity_pct": "AMS damp warning at"
+          "humidity_pct": "AMS damp warning at",
+          "power_entity": "Switch that powers the printers (optional; shown on the page, locked while printing)"
         }
       },
       "printers": {

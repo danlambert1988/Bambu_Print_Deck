@@ -11,7 +11,7 @@
  * No dependencies: plain custom elements, SVG and CSS.
  */
 (() => {
-  const VERSION = "0.5.1";
+  const VERSION = "0.6.0";
   const SUMMARY = "sensor.print_deck_filament_in_stock";
   // The summary sensor's id can carry an area prefix (sensor.office_bambu_print_deck_...), so find it by what it holds.
   const findSummary = (hass, cfg) => {
@@ -47,6 +47,7 @@
       return COLOURS;
     });
   };
+  window.__printDeckColours = () => loadColours();
   const colourName = (attrs) => {
     if (!attrs) return "";
     const cols = (attrs.cols && attrs.cols.length ? attrs.cols : [attrs.color]).map((c) => String(c || "").replace("#", "").toUpperCase()).map((c) => c.length === 6 ? c + "FF" : c);
@@ -57,47 +58,74 @@
   };
 
   const BASE_CSS = `
-    :host { --bf-accent: var(--primary-color, #03a9f4); --bf-red: #ff3b30; --bf-amber: #ffb020; --bf-green: #2ecc71;
-            --bf-muted: var(--secondary-text-color, #8a8f98); --bf-line: rgba(127,127,127,.18); --bf-tile: rgba(127,127,127,.08); }
-    ha-card { padding: 14px 16px; overflow: hidden; }
+    :host { --bf-accent: var(--pd-accent, #4db6ac); --bf-red: #ff5252; --bf-amber: #ffb74d; --bf-green: #81c784;
+            --bf-muted: #90a4ae; --bf-line: rgba(255,255,255,.07); --bf-tile: rgba(255,255,255,.045); --bf-text: #eceff1;
+            display: block; color: var(--bf-text); font-variant-numeric: tabular-nums; }
+    ha-card { display: block; padding: 16px 18px; overflow: hidden; color: var(--bf-text); border-radius: var(--pd-radius, 22px);
+              background: var(--pd-card-bg, linear-gradient(160deg, #15252a, #0b1316)); border: 1px solid rgba(255,255,255,.08);
+              box-shadow: none; height: 100%; box-sizing: border-box; }
     .row { display: flex; align-items: center; gap: 10px; }
     .between { justify-content: space-between; }
     .wrap { flex-wrap: wrap; }
     .muted { color: var(--bf-muted); }
     .small { font-size: 12px; }
+    .lab { color: var(--bf-muted); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; }
     .big { font-size: 26px; font-weight: 700; line-height: 1; }
-    .title { font-size: 17px; font-weight: 600; }
-    .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--bf-tile); white-space: nowrap; }
-    .pill.on { background: color-mix(in srgb, var(--bf-accent) 22%, transparent); color: var(--bf-accent); }
-    .pill.warn { background: color-mix(in srgb, var(--bf-amber) 22%, transparent); color: var(--bf-amber); }
-    .pill.bad { background: color-mix(in srgb, var(--bf-red) 22%, transparent); color: var(--bf-red); }
-    .pill.ok { background: color-mix(in srgb, var(--bf-green) 22%, transparent); color: var(--bf-green); }
+    .title { font-size: 13px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: #cfd8dc; }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase;
+            white-space: nowrap; border: 1px solid rgba(255,255,255,.18); color: var(--bf-muted); background: rgba(255,255,255,.04); }
+    .pill.on { color: var(--bf-accent); border-color: var(--bf-accent); background: color-mix(in srgb, var(--bf-accent) 14%, transparent); }
+    .pill.warn { color: var(--bf-amber); border-color: var(--bf-amber); background: color-mix(in srgb, var(--bf-amber) 14%, transparent); }
+    .pill.bad { color: var(--bf-red); border-color: var(--bf-red); background: color-mix(in srgb, var(--bf-red) 14%, transparent); }
+    .pill.ok { color: var(--bf-green); border-color: var(--bf-green); background: color-mix(in srgb, var(--bf-green) 14%, transparent); }
     [data-e] { cursor: pointer; }
     [data-e]:hover { filter: brightness(1.15); }
-    .tile { background: var(--bf-tile); border-radius: 12px; padding: 8px 10px; }
-    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-    .tab { border: 0; cursor: pointer; padding: 6px 12px; border-radius: 999px; background: var(--bf-tile); color: inherit; font: inherit; font-size: 13px; }
-    .tab.sel { background: var(--bf-accent); color: var(--text-primary-color, #fff); }
-    button.mini { border: 0; cursor: pointer; width: 26px; height: 26px; border-radius: 8px; background: var(--bf-tile); color: inherit; font-size: 16px; line-height: 1; }
-    button.mini:hover { background: var(--bf-accent); color: #fff; }
-    .sw { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
-    .bar { height: 6px; border-radius: 3px; background: var(--bf-line); overflow: hidden; }
-    .bar > i { display: block; height: 100%; border-radius: 3px; transition: width .6s ease; }
+    .tile { background: var(--bf-tile); border: 1px solid var(--bf-line); border-radius: 14px; padding: 8px 10px; }
+    .tabs { display: inline-flex; gap: 0; border: 1px solid var(--bf-line); border-radius: 10px; overflow: hidden; }
+    .tab { border: 0; cursor: pointer; padding: 6px 12px; background: transparent; color: var(--bf-muted); font: inherit; font-size: 12px;
+           letter-spacing: 1px; text-transform: uppercase; }
+    .tab.sel { background: color-mix(in srgb, var(--bf-accent) 85%, #000); color: #fff; }
+    button.mini { border: 1px solid var(--bf-line); cursor: pointer; width: 24px; height: 24px; border-radius: 7px; background: transparent; color: inherit; font-size: 15px; line-height: 1; }
+    button.mini:hover:not([disabled]) { background: var(--bf-accent); color: #fff; }
+    button[disabled] { opacity: .35; cursor: default; }
+    .sw { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); flex: none; }
+    .bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
+    .bar > i { display: block; height: 100%; border-radius: 3px; transition: width .8s ease; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { text-align: left; font-weight: 500; color: var(--bf-muted); font-size: 12px; padding: 6px 6px; border-bottom: 1px solid var(--bf-line); }
-    td { padding: 7px 6px; border-bottom: 1px solid var(--bf-line); vertical-align: middle; }
-    td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
-    input, select { font: inherit; color: inherit; background: var(--bf-tile); border: 1px solid var(--bf-line); border-radius: 8px; padding: 6px 8px; }
-    .btn { border: 0; cursor: pointer; padding: 7px 14px; border-radius: 10px; background: var(--bf-accent); color: var(--text-primary-color, #fff); font: inherit; font-weight: 600; }
-    .btn.ghost { background: var(--bf-tile); color: inherit; }
+    th { text-align: left; font-weight: 500; color: var(--bf-muted); font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; padding: 6px; border-bottom: 1px solid var(--bf-line); }
+    td { padding: 8px 6px; border-bottom: 1px solid var(--bf-line); vertical-align: middle; }
+    td.n, th.n { text-align: right; }
+    input, select { font: inherit; color: inherit; background: rgba(0,0,0,.25); border: 1px solid var(--bf-line); border-radius: 8px; padding: 6px 8px; }
+    select option { background: #10191c; }
+    .btn { border: 1px solid color-mix(in srgb, var(--bf-accent) 60%, transparent); cursor: pointer; padding: 7px 14px; border-radius: 10px;
+           background: color-mix(in srgb, var(--bf-accent) 22%, transparent); color: var(--bf-text); font: inherit; font-weight: 600; font-size: 13px; }
+    .btn:hover { background: color-mix(in srgb, var(--bf-accent) 40%, transparent); }
+    .btn.ghost { background: transparent; border-color: var(--bf-line); }
     .empty { padding: 24px; text-align: center; color: var(--bf-muted); }
     @keyframes bf-spin { to { transform: rotate(360deg); } }
     @keyframes bf-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
     .chart rect.b { transform-box: fill-box; transform-origin: bottom; }
     @keyframes bf-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
-    @keyframes bf-glow { 0%,100% { box-shadow: 0 0 0 2px var(--bf-red), 0 0 10px 2px rgba(255,59,48,.55); } 50% { box-shadow: 0 0 0 2px var(--bf-red), 0 0 18px 5px rgba(255,59,48,.85); } }
+    @keyframes bf-glow { 0%,100% { box-shadow: 0 0 10px rgba(255,23,68,.35); } 50% { box-shadow: 0 0 18px rgba(255,23,68,.7); } }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   `;
+
+  // Patch the live DOM to match new markup instead of replacing it: nothing flickers, animations keep running,
+  // images don't reload and the layout never jumps.
+  const morph = (a, b) => {
+    if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
+    if (a.nodeType === 3 || a.nodeType === 8) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    if (a.nodeType !== 1) return;
+    if (a.hasAttribute("data-keep")) return;
+    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+    for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+    if ((a.tagName === "INPUT" || a.tagName === "SELECT") && a.getRootNode().activeElement === a) return;
+    const ac = [...a.childNodes], bc = [...b.childNodes];
+    for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else a.appendChild(bc[i]); }
+    for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+  };
+  window.__printDeckMorph = morph;
+  window.__printDeckColourName = (a) => colourName(a);
 
   class Base extends HTMLElement {
     constructor() { super(); this.attachShadow({ mode: "open" }); this._sig = ""; this.ui = {}; }
@@ -113,18 +141,29 @@
     attr(id, a, d) { const s = this.st(id); return s && s.attributes[a] !== undefined ? s.attributes[a] : d; }
     paint() {
       if (!this._hass) return;
-      this.shadowRoot.innerHTML = `<style>${BASE_CSS}${this.css ? this.css() : ""}</style><ha-card>${this.render()}</ha-card>`;
+      const css = BASE_CSS + (this.css ? this.css() : "");
       const root = this.shadowRoot.querySelector("ha-card");
-      root.addEventListener("click", (ev) => this.onClick(ev));
-      root.addEventListener("change", (ev) => this.onChange && this.onChange(ev));
-      this.afterPaint && this.afterPaint(root);
+      if (!root || this._css !== css) {
+        this._css = css;
+        this.shadowRoot.innerHTML = `<style>${css}</style><ha-card>${this.render()}</ha-card>`;
+        const r = this.shadowRoot.querySelector("ha-card");
+        r.addEventListener("click", (ev) => this.onClick(ev));
+        r.addEventListener("change", (ev) => this.onChange && this.onChange(ev));
+        return;
+      }
+      const t = document.createElement("template");
+      t.innerHTML = `<ha-card>${this.render()}</ha-card>`;
+      const fresh = t.content.firstElementChild;
+      const ac = [...root.childNodes], bc = [...fresh.childNodes];
+      for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else root.appendChild(bc[i]); }
+      for (let i = bc.length; i < ac.length; i++) ac[i].remove();
     }
     rerender() { this._sig = ""; this.hass = this._hass; }
     onClick(ev) {
       const a = ev.composedPath().find((n) => n.dataset && (n.dataset.act || n.dataset.e));
       if (!a) return;
-      if (a.dataset.act) { ev.stopPropagation(); this.act(a.dataset.act, a.dataset, ev); return; }
-      ev.stopPropagation();          // the page around this card must not open it a second time
+      ev.stopPropagation();          // the page around this card must not handle it a second time
+      if (a.dataset.act) { this.act(a.dataset.act, a.dataset, ev); return; }
       const e = new Event("hass-more-info", { bubbles: true, composed: true });
       e.detail = { entityId: a.dataset.e };
       this.dispatchEvent(e);
@@ -151,229 +190,233 @@
       });
       out.sort((a, b) => a.ams - b.ams || a.slot - b.slot);
       const ext = this.e("externalspool_external_spool");
-      if (this.st(ext)) out.push({ id: ext, ams: 0, slot: 0, ext: true });
+      const es = this.st(ext);
+      if (es && !es.attributes.empty && !["?", "unknown", "unavailable", "Empty", "empty"].includes(es.state)) out.push({ id: ext, ams: 0, slot: 0, ext: true });
       return out;
     }
     signature() {
       if (!this._hass) return "";
       const ids = ["print_status", "print_progress", "remaining_time", "end_time", "current_layer", "total_layer_count", "task_name",
         "nozzle_temperature", "nozzle_target_temperature", "bed_temperature", "bed_target_temperature", "chamber_temperature",
-        "cooling_fan_speed", "aux_fan_speed", "chamber_fan_speed", "heatbreak_fan_speed", "active_tray", "speed_profile"].map((k) => this.e(k));
-      ids.push(this.e("online", "binary_sensor"), this.e("hms_errors", "binary_sensor"), this.e("cover_image", "image"), this.e("gcode_file_downloaded"));
-      const tr = this.trays().map((t) => { const s = this.st(t.id); return t.id + (s ? s.state + JSON.stringify([s.attributes.color, s.attributes.remain, s.attributes.active, s.attributes.empty]) : ""); });
+        "cooling_fan_speed", "aux_fan_speed", "chamber_fan_speed", "active_tray", "gcode_file_downloaded"].map((k) => this.e(k));
+      ids.push(this.e("online", "binary_sensor"), this.e("hms_errors", "binary_sensor"), this.e("door", "binary_sensor"), this.e("cover_image", "image"));
+      const cam = this.st(this.e("camera", "camera"));
+      const tr = this.trays().map((t) => { const s = this.st(t.id); return s ? s.state + JSON.stringify([s.attributes.color, s.attributes.remain, s.attributes.active, s.attributes.empty]) : ""; });
       const hum = [1, 2, 3, 4].map((n) => this.val(this.e(`ams_${n}_humidity`)) + this.val(this.e(`ams_${n}_drying`, "binary_sensor")));
-      return ids.map((i) => this.val(i)).join("|") + tr.join("|") + hum.join("|") + (COLOURS ? "c" : "");
+      return ids.map((i) => this.val(i)).join("|") + tr.join("|") + hum.join("|") + (COLOURS ? "c" : "") + (cam ? cam.attributes.access_token : "");
     }
     css() {
       return `
-        .grid { display: grid; grid-template-columns: minmax(170px, 230px) 1fr; gap: 14px; align-items: center; }
-        @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
-        svg.machine { width: 100%; height: auto; display: block; }
+        ha-card { padding: 16px 16px 14px; }
+        .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .nm { font-size: 22px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .job { display: flex; gap: 10px; align-items: center; margin-top: 12px; min-height: 46px; }
+        .thumb { width: 46px; height: 46px; border-radius: 12px; flex: none; background: rgba(0,0,0,.35) center / contain no-repeat;
+                 border: 1px solid rgba(255,255,255,.08); display: grid; place-items: center; color: #455a64; }
+        .jt { min-width: 0; }
+        .jt b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.25; word-break: break-word; }
+        .jt span { display: block; font-size: 12px; color: var(--bf-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .prog { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+        .pct { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -1px; }
+        .pct small { font-size: 18px; color: var(--bf-muted); margin-left: 1px; }
+        .vr { width: 1px; align-self: stretch; background: rgba(255,255,255,.12); }
+        .fin b { font-size: 20px; display: block; margin-top: 2px; }
+        .fin span { font-size: 12px; color: var(--bf-muted); }
+        .pbar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.07); margin-top: 12px; overflow: hidden; }
+        .pbar i { display: block; height: 100%; border-radius: 4px; background: var(--c, var(--bf-accent)); box-shadow: 0 0 12px var(--c, var(--bf-accent)); transition: width 1s ease; }
+        .mid { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: center; margin-top: 14px; }
+        svg.machine { width: 74px; height: auto; display: block; }
+        .temps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+        .temps > div { border-left: 1px solid rgba(255,255,255,.08); padding-left: 7px; min-width: 0; }
+        .temps > div:first-child { border-left: 0; padding-left: 0; }
+        .temps .lab { font-size: 9px; letter-spacing: 1.5px; }
+        .temps b { font-size: 17px; display: block; margin-top: 2px; }
+        .temps b.hot { color: #ff8a65; } .temps b.heat { color: var(--bf-amber); }
+        .alert { margin-top: 10px; padding: 7px 10px; border-radius: 12px; font-size: 12px; line-height: 1.3;
+                 background: rgba(255,82,82,.12); border: 1px solid rgba(255,82,82,.45); color: #ff8a80; }
+        .alert.amber { background: rgba(255,183,77,.1); border-color: rgba(255,183,77,.45); color: var(--bf-amber); }
+        .cam { margin-top: 12px; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 9; background: #000 center / cover no-repeat;
+               border: 1px solid rgba(255,255,255,.08); position: relative; }
+        .cam img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .cam .off { position: absolute; inset: 0; display: grid; place-items: center; color: #455a64; font-size: 12px; }
+        .fil { margin-top: 14px; }
+        .amsh { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; margin: 8px 0 4px;
+                border-radius: 12px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); }
+        .amsh b { font-size: 13px; letter-spacing: 1.5px; }
+        .rh { font-size: 11px; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,.3); }
+        .rh.ok { color: var(--bf-accent); } .rh.warn { color: var(--bf-amber); } .rh.bad { color: var(--bf-red); }
+        .slot { display: grid; grid-template-columns: 20px 1fr 36px; gap: 9px; align-items: center; padding: 7px 4px;
+                border-top: 1px solid rgba(255,255,255,.045); border-radius: 12px; }
+        .slot:first-of-type { border-top: 0; }
+        .slot.use { padding: 7px 8px; margin: 4px -4px; border: 1px solid rgba(255,23,68,.75); background: rgba(255,23,68,.10);
+                    animation: bf-glow 2s ease-in-out infinite; }
+        .dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); }
+        .slot.use .dot { box-shadow: 0 0 0 2px #0b1316, 0 0 0 4px #ff1744, 0 0 10px 2px rgba(255,23,68,.6); }
+        .dot.empty { border: 2px dashed #455a64; background: transparent; }
+        .sl { min-width: 0; }
+        .sl .t { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sl .t em { font-style: normal; color: #ff5252; font-size: 9px; font-weight: 800; letter-spacing: 1px; border: 1px solid #ff5252;
+                    border-radius: 5px; padding: 0 4px; margin-left: 4px; vertical-align: 1px; }
+        .sl .bar { margin-top: 5px; height: 4px; }
+        .pc { text-align: right; font-weight: 700; font-size: 13px; }
         .spin { animation: bf-spin var(--sp, 1s) linear infinite; transform-box: fill-box; transform-origin: center; }
         .pulse { animation: bf-pulse 1.2s ease-in-out infinite; }
-        .head { transition: transform .4s; }
         .moving .head { animation: bf-move 3.2s ease-in-out infinite; }
         @keyframes bf-move { 0%,100% { transform: translate(-34px, 0); } 25% { transform: translate(18px, -2px); } 50% { transform: translate(34px, 0); } 75% { transform: translate(-10px, -2px); } }
-        .ring { position: relative; width: 96px; height: 96px; flex: none; }
-        .ring svg { transform: rotate(-90deg); }
-        .ring .c { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
-        .ring .c b { font-size: 22px; }
-        .temps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-        .temps .tile b { font-size: 16px; }
-        .heating b { color: var(--bf-amber); }
-        .hot b { color: #ff6a3d; }
-        .ams { margin-top: 12px; }
-        .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 6px; }
-        .slot { position: relative; border-radius: 12px; padding: 8px 6px 7px; background: var(--bf-tile); text-align: center; min-width: 0; transition: transform .2s; }
-        .slot:hover { transform: translateY(-2px); }
-        .slot.use { animation: bf-glow 1.6s ease-in-out infinite; background: color-mix(in srgb, var(--bf-red) 10%, transparent); }
-        .slot .spool { width: 42px; height: 42px; margin: 0 auto 4px; display: block; }
-        .slot .nm { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .slot .sub { font-size: 10px; color: var(--bf-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .slot .tag { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); background: var(--bf-red); color: #fff; font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 6px; letter-spacing: .5px; }
-        .job { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-        .alert { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--bf-red) 15%, transparent); color: var(--bf-red); font-size: 13px; }
       `;
     }
     render() {
       const P = (k) => this.e(k);
       const status = this.val(P("print_status"), "unknown");
-      const online = this.val(this.e("online", "binary_sensor"), "on") !== "off" && status !== "offline" && status !== "unavailable";
+      const online = this.val(this.e("online", "binary_sensor"), "on") !== "off" && !["offline", "unavailable"].includes(status);
       const printing = PRINTING.includes(status);
       const paused = status === "pause";
-      const prog = num(this.val(P("print_progress")));
+      const active = printing || paused;
+      const prog = Math.max(0, Math.min(100, num(this.val(P("print_progress")))));
       const noz = num(this.val(P("nozzle_temperature"))), nozT = num(this.val(P("nozzle_target_temperature")));
       const bed = num(this.val(P("bed_temperature"))), bedT = num(this.val(P("bed_target_temperature")));
-      const ch = this.val(P("chamber_temperature"), "");
-      const fan = (k) => num(this.val(P(k)));
+      const chS = this.val(P("chamber_temperature"), "");
       const act = this.st(P("active_tray"));
-      const actCol = act && act.attributes.color ? hex6(act.attributes.color) : "#888";
-      const actName = act && act.state && !["unknown", "unavailable", "none"].includes(act.state) ? act.state : "";
+      const aa = act ? act.attributes : {};
+      const actCol = aa.color ? hex6(aa.color) : "#607d8b";
       const heatingN = nozT > 0 && noz < nozT - 3, heatingB = bedT > 0 && bed < bedT - 2;
-      const pill = !online ? ["bad", "Offline"] : paused ? ["warn", "Paused"] : printing ? ["on", statusText(status)] :
-        status === "finish" ? ["ok", "Finished"] : status === "failed" ? ["bad", "Failed"] : ["", statusText(status)];
+      const pill = !online ? ["", "Offline"] : paused ? ["warn", "Paused"] : printing ? ["on", statusText(status)] :
+        status === "finish" ? ["ok", "Finished"] : status === "failed" ? ["bad", "Failed"] : ["", status === "idle" ? "Ready" : statusText(status)];
+      const pcol = paused ? "var(--bf-amber)" : status === "failed" ? "var(--bf-red)" : status === "finish" ? "var(--bf-green)" : "var(--bf-accent)";
       const hrs = num(this.val(P("remaining_time")));
-      const left = hrs > 0 ? (hrs >= 1 ? Math.floor(hrs) + "h " : "") + Math.round((hrs % 1) * 60) + "m" : "";
+      const left = hrs > 0 ? (hrs >= 1 ? Math.floor(hrs) + "h " : "") + Math.round((hrs % 1) * 60) + "m left" : "";
       const end = this.val(P("end_time"));
-      const endTxt = end && !["unknown", "unavailable"].includes(end) ? new Date(end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
-      const hms = this.val(this.e("hms_errors", "binary_sensor")) === "on";
+      let endTxt = "–";
+      if (end && !["unknown", "unavailable"].includes(end)) {
+        const d = new Date(end);
+        endTxt = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        if (d.toDateString() !== new Date().toDateString()) endTxt = d.toLocaleDateString([], { weekday: "short" }) + " " + endTxt;
+      }
       const task = this.val(P("task_name"));
-      const C = 2 * Math.PI * 42;
-      return `
-        <div class="row between">
-          <div class="row" style="min-width:0">
-            ${this.thumb(printing || paused)}
-            <div style="min-width:0">
-              <div class="title">${esc(this.config.name || this.config.printer.split("_")[0].toUpperCase())}</div>
-              ${task && !["unknown", "unavailable", ""].includes(task) ? `<div class="small muted job" data-e="${P("task_name")}">${esc(task)}</div>` : ""}
-            </div>
-          </div>
-          <span class="pill ${pill[0]}" data-e="${P("print_status")}">${esc(pill[1])}</span>
-        </div>
-        <div class="grid" style="margin-top:8px">
-          ${this.machine({ printing: printing && !paused, prog, noz, nozT, bed, bedT, actCol, heatingN, heatingB,
-                           fan: fan("cooling_fan_speed"), aux: fan("aux_fan_speed"), chamber: fan("chamber_fan_speed"), hb: fan("heatbreak_fan_speed") })}
-          <div>
-            <div class="row" style="gap:14px">
-              <div class="ring" data-e="${P("print_progress")}">
-                <svg viewBox="0 0 96 96" width="96" height="96">
-                  <circle cx="48" cy="48" r="42" fill="none" stroke="var(--bf-line)" stroke-width="8"/>
-                  <circle cx="48" cy="48" r="42" fill="none" stroke="${paused ? "var(--bf-amber)" : "var(--bf-accent)"}" stroke-width="8" stroke-linecap="round"
-                    stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - prog / 100)}" style="transition:stroke-dashoffset .8s"/>
-                </svg>
-                <div class="c"><div><b>${Math.round(prog)}%</b><div class="small muted">${printing || paused ? "done" : "last"}</div></div></div>
-              </div>
-              <div style="min-width:0">
-                ${printing || paused ? `
-                  <div data-e="${P("remaining_time")}"><span class="big">${left || "–"}</span> <span class="muted small">left</span></div>
-                  <div class="small muted" style="margin-top:4px" data-e="${P("end_time")}">Done at <b style="color:var(--primary-text-color)">${endTxt || "–"}</b></div>
-                  <div class="small muted" style="margin-top:2px" data-e="${P("current_layer")}">Layer ${esc(this.val(P("current_layer"), "–"))} / ${esc(this.val(P("total_layer_count"), "–"))}</div>`
-                : `<div class="big" style="font-size:20px">${online ? "Ready" : "Offline"}</div>
-                   <div class="small muted" style="margin-top:4px">${online ? "Nothing printing" : "Check power and network"}</div>`}
-                ${actName && actName !== "?" && (printing || paused) ? `<div class="row small" style="margin-top:6px;gap:6px" data-e="${P("active_tray")}"><span class="sw" style="background:${actCol};width:12px;height:12px"></span><span class="job">${esc(colourName(act.attributes) || actName)}</span></div>` : ""}
-              </div>
-            </div>
-            <div class="temps">
-              <div class="tile ${heatingN ? "heating" : noz > 60 ? "hot" : ""}" data-e="${P("nozzle_temperature")}"><div class="small muted">Nozzle</div><b>${Math.round(noz)}°</b><span class="small muted">${nozT ? " / " + Math.round(nozT) + "°" : ""}</span></div>
-              <div class="tile ${heatingB ? "heating" : bed > 40 ? "hot" : ""}" data-e="${P("bed_temperature")}"><div class="small muted">Bed</div><b>${Math.round(bed)}°</b><span class="small muted">${bedT ? " / " + Math.round(bedT) + "°" : ""}</span></div>
-              <div class="tile" data-e="${P("chamber_temperature")}"><div class="small muted">Chamber</div><b>${ch && !["unknown", "unavailable"].includes(ch) ? Math.round(num(ch)) + "°" : "–"}</b></div>
-            </div>
-          </div>
-        </div>
-        ${hms ? `<div class="alert" data-e="${this.e("hms_errors", "binary_sensor")}">⚠ Printer alert: ${esc(this.attr(this.e("hms_errors", "binary_sensor"), "1-Error", "tap for details"))}</div>` : ""}
-        ${this.amsHtml(printing)}
-      `;
-    }
-    thumb(active) {
+      const job = task && !["unknown", "unavailable", ""].includes(task) ? task.replace(/_/g, " ") : "";
       const img = this.st(this.e("cover_image", "image"));
-      const dl = this.val(this.e("gcode_file_downloaded"));
-      if (!active || !img || !img.attributes.entity_picture || ["unavailable", "unknown"].includes(img.state) || dl === "off" || dl === "False") return "";
-      return `<img src="${img.attributes.entity_picture}" data-e="${img.entity_id}" onerror="this.remove()" style="width:46px;height:46px;border-radius:10px;object-fit:contain;background:rgba(127,127,127,.12);flex:none">`;
+      const dl = this.val(P("gcode_file_downloaded"));
+      const pic = img && img.attributes.entity_picture && !["unavailable", "unknown"].includes(img.state) && !["off", "False", "unknown", "unavailable", ""].includes(dl) ? img.attributes.entity_picture : "";
+      const fil = act && act.state && !["unknown", "unavailable", "none", "?"].includes(act.state) && active
+        ? ((act.state || "").replace("Bambu ", "") + (colourName(aa) ? " · " + colourName(aa) : "")) : "";
+      const hms = this.val(this.e("hms_errors", "binary_sensor")) === "on";
+      const door = this.val(this.e("door", "binary_sensor")) === "on";
+      const tC = (v, t, heating, hot) => `<b class="${heating ? "heat" : hot ? "hot" : ""}">${Math.round(v)}°</b>`;
+      let progHtml;
+      if (active) {
+        progHtml = `<div class="prog"><div class="pct" data-e="${P("print_progress")}">${Math.round(prog)}<small>%</small></div><div class="vr"></div>
+            <div class="fin" data-e="${P("end_time")}"><div class="lab">${paused ? "Paused" : "Finish at"}</div><b>${endTxt}</b><span>${left || "&nbsp;"}</span></div></div>
+          <div class="pbar" style="--c:${pcol}" data-e="${P("current_layer")}"><i style="width:${prog}%"></i></div>`;
+      } else if (status === "finish" || status === "failed") {
+        progHtml = `<div class="prog"><div class="pct">${status === "finish" ? 100 : Math.round(prog)}<small>%</small></div><div class="vr"></div>
+            <div class="fin"><div class="lab">${status === "finish" ? "Finished" : "Stopped"}</div><b style="font-size:15px">${status === "finish" ? "✓ Complete" : "✕ Failed"}</b><span>Clear the plate</span></div></div>
+          <div class="pbar" style="--c:${pcol}"><i style="width:${status === "finish" ? 100 : prog}%"></i></div>`;
+      } else {
+        progHtml = `<div class="prog"><div class="pct" style="font-size:28px">${online ? "Ready" : "Offline"}</div><div class="vr"></div>
+            <div class="fin"><div class="lab">${online ? "Waiting" : "Check power"}</div><span>${online ? "No active job" : "and network"}</span></div></div>
+          <div class="pbar"><i style="width:0"></i></div>`;
+      }
+      return `
+        <div class="hd"><div class="nm">${esc(this.config.name || this.config.printer.split("_")[0].toUpperCase())}</div>
+          <span class="pill ${pill[0]}" data-e="${P("print_status")}">${esc(pill[1])}</span></div>
+        <div class="job">
+          <div class="thumb" data-e="${this.e("cover_image", "image")}" style="${pic ? `background-image:url('${pic}')` : ""}">${pic ? "" : "<svg width='20' height='20' viewBox='0 0 24 24'><path fill='currentColor' d='M19 6h-1V2H6v4H5a3 3 0 0 0-3 3v6h4v7h12v-7h4V9a3 3 0 0 0-3-3M8 4h8v2H8zm8 16H8v-5h8z'/></svg>"}</div>
+          <div class="jt" data-e="${P("task_name")}"><b title="${esc(job)}">${esc(job || (online ? "No job yet" : "Offline"))}</b><span>${esc(fil || (active ? "" : job ? "Last job" : ""))}</span></div>
+        </div>
+        ${progHtml}
+        <div class="mid">
+          ${this.machine({ printing: printing && !paused, prog: active ? prog : status === "finish" ? 100 : 0, noz, nozT, bed, bedT, actCol, heatingN, heatingB,
+                           fan: num(this.val(P("cooling_fan_speed"))), aux: num(this.val(P("aux_fan_speed"))), chamber: num(this.val(P("chamber_fan_speed"))) })}
+          <div class="temps">
+            <div data-e="${P("nozzle_temperature")}"><div class="lab">Nozzle</div>${tC(noz, nozT, heatingN, noz > 60)}</div>
+            <div data-e="${P("bed_temperature")}"><div class="lab">Bed</div>${tC(bed, bedT, heatingB, bed > 40)}</div>
+            <div data-e="${P("chamber_temperature")}"><div class="lab">Chamber</div><b>${chS && !["unknown", "unavailable"].includes(chS) ? Math.round(num(chS)) + "°" : "–"}</b></div>
+          </div>
+        </div>
+        ${hms ? `<div class="alert" data-e="${this.e("hms_errors", "binary_sensor")}">⚠ ${esc(this.attr(this.e("hms_errors", "binary_sensor"), "1-Error", "The printer reports a problem"))}</div>` : ""}
+        ${door ? `<div class="alert amber" data-e="${this.e("door", "binary_sensor")}">${active ? "Door open while printing" : "Door open"}</div>` : ""}
+        ${this.camHtml()}
+        ${this.amsHtml(printing)}`;
+    }
+    camHtml() {
+      if (this.config.camera === false) return "";
+      const id = this.e("camera", "camera");
+      const st = this.st(id);
+      if (!st) return "";
+      const pic = st.attributes.entity_picture;
+      const ok = pic && !["unavailable", "unknown"].includes(st.state);
+      const src = ok ? pic.replace("/api/camera_proxy/", "/api/camera_proxy_stream/") : "";
+      return `<div class="cam" data-e="${id}">${ok ? `<img src="${src}" alt="" loading="lazy" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='${pic}'}">` : `<div class="off">Camera off</div>`}</div>`;
     }
     machine(m) {
       const nozGlow = m.noz > 60 ? Math.min(1, (m.noz - 40) / 220) : 0;
       const bedGlow = m.bed > 35 ? Math.min(1, (m.bed - 25) / 80) : 0;
       const fanSp = (p) => p > 0 ? Math.max(0.25, 1.6 - p / 70) + "s" : null;
-      const fanG = (x, y, r, p, id) => `<g data-e="${this.e(id)}"><circle cx="${x}" cy="${y}" r="${r + 2}" fill="rgba(127,127,127,.15)"/>
-        <g class="${p > 0 ? "spin" : ""}" style="--sp:${fanSp(p)}">${[0, 72, 144, 216, 288].map((a) => `<path d="M${x} ${y} q ${r * 0.9} ${-r * 0.2} ${r * 0.35} ${-r}" fill="${p > 0 ? "var(--bf-accent)" : "#777"}" transform="rotate(${a} ${x} ${y})" opacity=".85"/>`).join("")}
-        <circle cx="${x}" cy="${y}" r="${r * 0.22}" fill="#ccc"/></g></g>`;
+      const id = this.config.printer;
+      const fanG = (x, y, r, p) => `<g><circle cx="${x}" cy="${y}" r="${r + 2}" fill="rgba(127,127,127,.15)"/>
+        <g class="${p > 0 ? "spin" : ""}" style="--sp:${fanSp(p)}">${[0, 72, 144, 216, 288].map((a) => `<path d="M${x} ${y} q ${r * 0.9} ${-r * 0.2} ${r * 0.35} ${-r}" fill="${p > 0 ? "#4db6ac" : "#607d8b"}" transform="rotate(${a} ${x} ${y})" opacity=".9"/>`).join("")}
+        <circle cx="${x}" cy="${y}" r="${r * 0.22}" fill="#cfd8dc"/></g></g>`;
       const h = Math.max(0, Math.min(1, m.prog / 100));
       return `
-        <svg class="machine ${m.printing ? "moving" : ""}" viewBox="0 0 220 190" aria-label="printer">
+        <svg class="machine ${m.printing ? "moving" : ""}" viewBox="0 0 220 190" aria-label="printer" data-e="${this.e("nozzle_temperature")}">
           <defs>
-            <radialGradient id="ng"><stop offset="0" stop-color="#ffb347" stop-opacity="${nozGlow}"/><stop offset="1" stop-color="#ff4500" stop-opacity="0"/></radialGradient>
-            <linearGradient id="bg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff5a2a" stop-opacity="${bedGlow}"/><stop offset="1" stop-color="#ff5a2a" stop-opacity="0"/></linearGradient>
+            <radialGradient id="ng-${id}"><stop offset="0" stop-color="#ffb347" stop-opacity="${nozGlow}"/><stop offset="1" stop-color="#ff4500" stop-opacity="0"/></radialGradient>
+            <linearGradient id="bg-${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff5a2a" stop-opacity="${bedGlow}"/><stop offset="1" stop-color="#ff5a2a" stop-opacity="0"/></linearGradient>
           </defs>
-          <rect x="8" y="8" width="160" height="172" rx="14" fill="rgba(127,127,127,.10)" stroke="rgba(127,127,127,.35)"/>
-          <rect x="18" y="30" width="140" height="6" rx="3" fill="rgba(127,127,127,.45)"/>
-          <!-- spool -->
-          <g data-e="${this.e("active_tray")}">
-            <g transform="translate(192 40)">
-              <g class="${m.printing ? "spin" : ""}" style="--sp:4s">
-                <circle r="22" fill="${m.actCol}" stroke="rgba(0,0,0,.35)" stroke-width="2"/>
-                <circle r="22" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1" stroke-dasharray="3 4"/>
-                <circle r="8" fill="#222" stroke="#999" stroke-width="2"/>
-                <rect x="-1.5" y="-21" width="3" height="10" fill="rgba(255,255,255,.35)"/>
-              </g>
-            </g>
-            <path d="M192 62 C 192 90, 120 20, ${m.printing ? 100 : 88} 34" fill="none" stroke="${m.actCol}" stroke-width="2.4" opacity=".9"/>
-          </g>
-          <!-- toolhead -->
-          <g class="head" data-e="${this.e("nozzle_temperature")}">
-            <g transform="translate(88 33)">
-              <circle cx="0" cy="40" r="26" fill="url(#ng)" class="${m.heatingN ? "pulse" : ""}"/>
-              <rect x="-20" y="0" width="40" height="30" rx="6" fill="#3a3f47" stroke="#6b717b"/>
-              <rect x="-7" y="30" width="14" height="8" fill="${m.noz > 60 ? "#ff7a45" : "#9aa0a6"}" class="${m.heatingN ? "pulse" : ""}"/>
-              <path d="M-5 38 L5 38 L0 46 Z" fill="${m.noz > 150 ? "#ffcc33" : "#c0c4c9"}"/>
-              ${fanG(0, 15, 9, m.fan, "cooling_fan_speed")}
-            </g>
-          </g>
-          <!-- bed and part -->
-          <g data-e="${this.e("bed_temperature")}">
-            <rect x="26" y="${150 - 30}" width="124" height="34" fill="url(#bg)" class="${m.heatingB ? "pulse" : ""}"/>
-            <rect x="26" y="150" width="124" height="8" rx="3" fill="${m.bed > 40 ? "#c4573a" : "#5d636b"}" class="${m.heatingB ? "pulse" : ""}"/>
-          </g>
-          <g data-e="${this.e("print_progress")}">
-            <rect x="66" y="${150 - 46 * h}" width="44" height="${46 * h}" rx="3" fill="${m.actCol}" opacity=".9" style="transition:all .8s"/>
-          </g>
-          ${fanG(150, 92, 10, m.aux, "aux_fan_speed")}
-          ${fanG(26, 92, 8, m.chamber, "chamber_fan_speed")}
-          <rect x="18" y="166" width="140" height="6" rx="3" fill="rgba(127,127,127,.35)"/>
+          <rect x="8" y="8" width="204" height="174" rx="16" fill="rgba(255,255,255,.04)" stroke="rgba(255,255,255,.22)" stroke-width="3"/>
+          <rect x="18" y="30" width="184" height="6" rx="3" fill="rgba(255,255,255,.25)"/>
+          <g transform="translate(176 22)"><g class="${m.printing ? "spin" : ""}" style="--sp:4s">
+            <circle r="14" fill="${m.actCol}" stroke="rgba(0,0,0,.35)" stroke-width="2"/><circle r="5" fill="#222" stroke="#999" stroke-width="2"/>
+            <rect x="-1.5" y="-13" width="3" height="7" fill="rgba(255,255,255,.4)"/></g></g>
+          <g class="head"><g transform="translate(110 33)">
+            <circle cx="0" cy="40" r="30" fill="url(#ng-${id})" class="${m.heatingN ? "pulse" : ""}"/>
+            <rect x="-24" y="0" width="48" height="34" rx="7" fill="#37474f" stroke="#78909c" stroke-width="2"/>
+            <rect x="-8" y="34" width="16" height="9" fill="${m.noz > 60 ? "#ff7a45" : "#9aa0a6"}" class="${m.heatingN ? "pulse" : ""}"/>
+            <path d="M-6 43 L6 43 L0 52 Z" fill="${m.noz > 150 ? "#ffcc33" : "#c0c4c9"}"/>
+            ${fanG(0, 17, 11, m.fan)}
+          </g></g>
+          <rect x="26" y="${152 - 34}" width="168" height="36" fill="url(#bg-${id})" class="${m.heatingB ? "pulse" : ""}"/>
+          <rect x="26" y="152" width="168" height="10" rx="4" fill="${m.bed > 40 ? "#c4573a" : "#546e7a"}" class="${m.heatingB ? "pulse" : ""}"/>
+          <rect x="82" y="${152 - 52 * h}" width="56" height="${52 * h}" rx="4" fill="${m.actCol}" opacity=".95" style="transition:all .8s"/>
+          ${fanG(190, 98, 10, m.aux)}
+          ${fanG(30, 98, 9, m.chamber)}
         </svg>`;
     }
     amsHtml(printing) {
       const trays = this.trays();
       if (!trays.length) return "";
       const groups = {};
-      trays.forEach((t) => {
-        if (t.ext) {
-          const s = this.st(t.id);
-          if (!s || s.attributes.empty || ["?", "unknown", "unavailable", "Empty", "empty"].includes(s.state)) return;   // nothing on the external holder
-        }
-        (groups[t.ext ? "ext" : t.ams] = groups[t.ext ? "ext" : t.ams] || []).push(t);
-      });
-      return Object.keys(groups).map((g) => {
+      trays.forEach((t) => (groups[t.ext ? "ext" : t.ams] = groups[t.ext ? "ext" : t.ams] || []).push(t));
+      return `<div class="fil"><div class="lab">Filament</div>${Object.keys(groups).map((g) => {
         const hum = g === "ext" ? null : this.st(this.e(`ams_${g}_humidity`));
         const rh = hum ? num(hum.state, -1) : -1;
         const drying = g !== "ext" && this.val(this.e(`ams_${g}_drying`, "binary_sensor")) === "on";
         const rhCls = rh >= 50 ? "bad" : rh >= 40 ? "warn" : "ok";
-        return `<div class="ams">
-          <div class="row between small">
-            <span class="muted">${g === "ext" ? "External spool" : "AMS " + g}</span>
-            <span class="row" style="gap:6px">
-              ${drying ? `<span class="pill on" data-e="${this.e(`ams_${g}_remaining_drying_time`)}">Drying ${esc(this.val(this.e(`ams_${g}_remaining_drying_time`)))} min</span>` : ""}
-              ${rh >= 0 ? `<span class="pill ${rhCls}" data-e="${hum.entity_id}">💧 ${Math.round(rh)}%${rh >= 50 ? " dry it" : ""}</span>` : ""}
-            </span>
-          </div>
-          <div class="slots" style="${g === "ext" ? "grid-template-columns:repeat(4,1fr)" : ""}">
-            ${groups[g].map((t) => this.slotHtml(t, printing)).join("")}
-          </div></div>`;
-      }).join("");
+        return `<div class="amsh"><b>${g === "ext" ? "EXTERNAL" : "AMS " + g}</b>
+            <span class="row" style="gap:6px">${drying ? `<span class="rh ok" data-e="${this.e(`ams_${g}_remaining_drying_time`)}">Drying</span>` : ""}
+            ${rh >= 0 ? `<span class="rh ${rhCls}" data-e="${hum.entity_id}">💧 ${Math.round(rh)}%</span>` : ""}</span></div>
+          ${groups[g].map((t) => this.slotHtml(t)).join("")}`;
+      }).join("")}</div>`;
     }
-    slotHtml(t, printing) {
+    slotHtml(t) {
       const s = this.st(t.id);
       const a = s ? s.attributes : {};
       if (!s || a.empty || ["unknown", "unavailable", "Empty", "empty"].includes(s.state)) {
-        return `<div class="slot" data-e="${t.id}"><svg class="spool" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" stroke="var(--bf-line)" stroke-width="3" stroke-dasharray="4 4"/></svg><div class="nm muted">Empty</div><div class="sub">${t.ext ? "Ext" : "Slot " + t.slot}</div></div>`;
+        return `<div class="slot" data-e="${t.id}"><div class="dot empty"></div><div class="sl"><div class="t muted">Empty · slot ${t.slot || "ext"}</div></div><div class="pc"></div></div>`;
       }
       const col = hex6(a.color);
       const rem = num(a.remain, -1);
       const use = !!a.active;
       const cname = colourName(a);
-      const fill = rem >= 0 ? Math.max(4, rem) : 60;
-      return `<div class="slot ${use ? "use" : ""}" data-e="${t.id}" title="${esc((a.name || s.state) + (cname ? " · " + cname : ""))}">
-        ${use ? `<span class="tag">IN USE</span>` : ""}
-        <svg class="spool" viewBox="0 0 40 40"><g class="${use && printing ? "spin" : ""}" style="--sp:3s">
-          <circle cx="20" cy="20" r="18" fill="none" stroke="rgba(127,127,127,.35)" stroke-width="1.5"/>
-          <circle cx="20" cy="20" r="${7 + 10 * fill / 100}" fill="${col}"/>
-          <circle cx="20" cy="20" r="6" fill="#222" stroke="#aaa" stroke-width="1.5"/>
-          <rect x="19" y="3" width="2" height="7" fill="rgba(255,255,255,.4)"/></g></svg>
-        <div class="nm">${esc(cname || a.type || s.state)}</div>
-        <div class="sub">${esc((a.name || "").replace("Bambu ", ""))}</div>
-        ${rem >= 0 ? `<div class="bar" style="margin-top:4px"><i style="width:${rem}%;background:${rem < 15 ? "var(--bf-red)" : rem < 30 ? "var(--bf-amber)" : col}"></i></div><div class="sub">${rem}%</div>` : `<div class="sub">? left</div>`}
-      </div>`;
+      const mat = (a.name && a.name !== "?" ? a.name : a.type || "Unknown").replace("Bambu ", "");
+      const rc = rem < 0 ? "#607d8b" : rem < 15 ? "var(--bf-red)" : rem < 30 ? "var(--bf-amber)" : "var(--bf-accent)";
+      return `<div class="slot ${use ? "use" : ""}" data-e="${t.id}" title="${esc(mat + (cname ? " · " + cname : ""))}">
+        <div class="dot" style="background:${col}"></div>
+        <div class="sl"><div class="t">${esc(mat)}${cname ? " · " + esc(cname) : ""}${use ? "<em>IN USE</em>" : ""}</div>
+          <div class="bar"><i style="width:${rem >= 0 ? rem : 0}%;background:${rc}"></i></div></div>
+        <div class="pc" style="color:${rc}">${rem >= 0 ? rem + "%" : "?"}</div></div>`;
     }
-    getCardSize() { return 7; }
+    getCardSize() { return 9; }
     static getStubConfig() { return { printer: "", name: "" }; }
   }
 
@@ -504,14 +547,14 @@
           <td class="n small">${j.minutes ? (j.minutes >= 60 ? Math.floor(j.minutes / 60) + "h " : "") + (j.minutes % 60) + "m" : "–"}</td></tr>`).join("")}
       </table></div><div class="small muted" style="margin-top:6px">~ means estimated from the AMS spool %, not the exact sliced weight.</div>`;
     }
-    afterPaint(root) {
-      root.querySelectorAll("[data-act-change]").forEach((el) => el.addEventListener("change", (ev) => {
-        ev.stopPropagation();
-        const k = el.dataset.actChange;
-        if (k === "mat") this.ui.mat = el.value;
-        if (k === "addMat") this.ui.addMat = el.value;
-        this.rerender();
-      }));
+    onChange(ev) {
+      const el = ev.composedPath()[0];
+      const k = el && el.dataset && el.dataset.actChange;
+      if (!k) return;
+      ev.stopPropagation();
+      if (k === "mat") this.ui.mat = el.value;
+      if (k === "addMat") this.ui.addMat = el.value;
+      this.rerender();
     }
     act(a, d) {
       const s = this.st(this.ent);

@@ -17,6 +17,7 @@ _LOGGER = logging.getLogger(__name__)
 CONF_NOTIFY = "notify"            # list of notify service names (e.g. mobile_app_dans_phone); empty = every phone
 CONF_FUME = "fume_entity"         # switch / fan / light to run while any printer prints
 CONF_FUME_OFF = "fume_off_minutes"
+CONF_POWER = "power_entity"       # optional switch that powers the printers (shown on the page, locked while printing)
 CONF_LOW = "low_spool_pct"
 CONF_HUMID = "humidity_pct"
 

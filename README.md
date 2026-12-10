@@ -14,6 +14,7 @@ A **Bambu Print Deck** page appears in the sidebar with four tabs, and every pri
 - AMS slots with Bambu's own colour names, the spool in use highlighted, and AMS humidity with a "dry it" warning.
 
 **Controls**
+- A workshop row: all lights, your fume extractor, and the switch that powers your printers (it needs a second tap, and it's locked while anything is printing), plus refresh all.
 - Pause, resume and stop. Stop needs a second tap, so a stray tap can't kill a print.
 - Lights, camera switches, speed profiles, fan sliders and any other control your printer exposes.
 - **Care:** maintenance per printer from its print hours: clean the plate, lubricate rails and lead screws, check the nozzle and hotend, check AMS feeders and PTFE tubes, replace the carbon filter. Tap Done when you've done it.
@@ -77,7 +78,7 @@ Optional. Add your Spoolman address in Settings, and:
 3. Restart Home Assistant.
 4. Settings → Devices & services → Add integration → **Bambu Print Deck**. There are three short screens:
    - Your printers (all ticked).
-   - Automations: phones to notify, your fume extractor, and warning levels.
+   - Automations: phones to notify, your fume extractor, the switch that powers your printers, and warning levels.
    - Costs: price per kg, energy meter, electricity price, and reorder window.
 
 **Bambu Print Deck** then appears in the sidebar.
