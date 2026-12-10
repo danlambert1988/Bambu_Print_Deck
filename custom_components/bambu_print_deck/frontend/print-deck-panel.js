@@ -179,7 +179,16 @@ const CSS = `
   @media (max-width: 1250px) { .sbot { grid-template-columns: 1fr; } }
   .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
   .shot { border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.2); }
-  .shot .img { aspect-ratio: 4 / 3; background: #0b1215 center / cover no-repeat; display: grid; place-items: center; color: #37474f; }
+  .shot .img { position: relative; aspect-ratio: 4 / 3; background: #0b1215 center / cover no-repeat; display: grid; place-items: center; color: #37474f; }
+  .shot .img.cv { background: radial-gradient(circle at 50% 40%, #22383d, #0b1215 75%); }
+  .shot .img.cv i { position: absolute; inset: 8%; background: center / contain no-repeat; filter: drop-shadow(0 8px 14px rgba(0,0,0,.55)); }
+  .shot .img.tap { cursor: zoom-in; }
+  .shot .img .cam { position: absolute; right: 8px; bottom: 8px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(0,0,0,.55); color: #cfd8dc; border: 1px solid rgba(255,255,255,.12); }
+  .lb { position: fixed; inset: 0; z-index: 20; background: rgba(3,6,8,.82); display: grid; place-items: center; padding: 24px; cursor: zoom-out; animation: fade .2s ease; }
+  .lb figure { margin: 0; max-width: min(1100px, 94vw); }
+  .lb img { width: 100%; max-height: 80vh; object-fit: contain; border-radius: 16px; border: 1px solid rgba(255,255,255,.1); display: block; }
+  .lb figcaption { margin-top: 10px; color: #b0bec5; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; text-align: center; }
   .shot .cap { padding: 8px 10px 10px; font-size: 12px; }
   .shot .cap b { display: block; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .empty { padding: 40px; text-align: center; color: #90a4ae; }
@@ -249,7 +258,7 @@ class PrintDeckPanel extends HTMLElement {
     this.mount();
   }
   go(tab) {
-    this.tab = tab; history.replaceState(null, "", "#" + tab); this.armed = "";
+    this.tab = tab; history.replaceState(null, "", "#" + tab); this.armed = ""; this.lightbox = "";
     this.shadowRoot.querySelectorAll(".tab").forEach((b) => b.classList.toggle("sel", b.dataset.tab === tab));
     this.mount();
   }
@@ -529,17 +538,32 @@ class PrintDeckPanel extends HTMLElement {
       <div class="sbot">
         ${hum.length ? this.slot("hum", { type: "statistics-graph", title: "AMS humidity", entities: hum, period: "hour", days_to_show: 7, stat_types: ["mean"], chart_type: "line" }) : "<div></div>"}
         <div class="card"><div class="h">Print history</div>${jobs.length ? `<div class="gallery">${jobs.map((j) => `<div class="shot">
-            <div class="img" data-job="${esc(j.id || "")}" style="${this.photos && this.photos[j.id] ? `background-image:url('${this.photos[j.id]}')` : ""}">${j.photo ? "" : svg("cam", 26)}</div>
+            ${this.shotImg(j)}
             <div class="cap"><b title="${esc(j.task || "")}">${esc((j.task || "Print").replace(/_/g, " "))}</b>
               <div class="muted" style="margin-top:3px">${esc(j.printer)} · ${new Date(j.end).toLocaleDateString([], { day: "numeric", month: "short" })} ${new Date(j.end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
               <div class="row between" style="margin-top:6px"><span>${Math.round(j.grams || 0)} g${j.cost !== undefined ? " · " + this.money(j.cost) : ""}</span>
                 <span class="row" style="gap:3px">${Object.keys(j.by_colour || {}).slice(0, 4).map((k) => `<span style="width:10px;height:10px;border-radius:50%;background:${(ci[k] || {}).hex || "#888"}"></span>`).join("")}</span></div>
               <div style="margin-top:6px"><span class="pill ${j.status === "finish" ? "ok" : j.status === "failed" ? "bad" : "warn"}">${j.status === "finish" ? "Done" : titleCase(j.status)}</span></div></div></div>`).join("")}</div>`
-            : `<div class="empty">Finished prints appear here with a photo of the plate.</div>`}</div>
-      </div>`;
+            : `<div class="empty">Finished prints appear here with a preview of the model. Tap one to see the camera photo of the plate.</div>`}</div>
+      </div>${this.lightboxHtml(jobs)}`;
+  }
+  // History card picture: the model preview if we have one, else the camera photo. Tap opens the camera photo.
+  shotImg(j) {
+    const u = (this.photos || {})[j.id] || {};
+    const cover = j.cover && u.cover, photo = j.photo && u.photo;
+    const tap = photo ? `data-act="shot" data-job="${esc(j.id)}"` : "";
+    if (cover) return `<div class="img cv ${photo ? "tap" : ""}" ${tap}><i style="background-image:url('${u.cover}')"></i>${photo ? `<span class="cam">${svg("cam", 14)}</span>` : ""}</div>`;
+    if (photo) return `<div class="img tap" ${tap} style="background-image:url('${u.photo}')"></div>`;
+    return `<div class="img">${svg("cam", 26)}</div>`;
+  }
+  lightboxHtml(jobs) {
+    const j = this.lightbox && jobs.find((x) => x.id === this.lightbox);
+    const u = j && (this.photos || {})[j.id];
+    if (!u || !u.photo) return "";
+    return `<div class="lb" data-act="closeshot"><figure><img src="${u.photo}" alt=""><figcaption>${esc((j.task || "Print").replace(/_/g, " "))} · ${esc(j.printer)} · ${new Date(j.end).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</figcaption></figure></div>`;
   }
   loadPhotos() {
-    const jobs = (this.A().jobs || []).filter((j) => j.photo && j.id && !(this.photos || {})[j.id]).slice(0, 12).map((j) => j.id);
+    const jobs = (this.A().jobs || []).filter((j) => (j.photo || j.cover) && j.id && !(this.photos || {})[j.id]).slice(0, 12).map((j) => j.id);
     if (!jobs.length || this._photoBusy) return;
     this._photoBusy = true;
     this._hass.callWS({ type: "bambu_print_deck/photos", jobs }).then((urls) => { this.photos = { ...(this.photos || {}), ...urls }; this._sig = ""; this.draw(); })
@@ -574,6 +598,8 @@ class PrintDeckPanel extends HTMLElement {
       case "lights": { const ls = this.deck.printers.flatMap((p) => this.ents(p, "light").map((e) => e.id)); const on = ls.some((l) => this.val(l) === "on");
         this.call("light", on ? "turn_off" : "turn_on", { entity_id: ls }); break; }
       case "refresh": this.deck.printers.forEach((p) => { const b = this.ents(p, "button", "force_refresh")[0]; if (b) this.call("button", "press", { entity_id: b.id }); }); break;
+      case "shot": this.lightbox = t.dataset.job; this._sig = ""; this.draw(); break;
+      case "closeshot": this.lightbox = ""; this._sig = ""; this.draw(); break;
       case "settings": history.pushState(null, "", "/config/integrations/integration/bambu_print_deck"); window.dispatchEvent(new CustomEvent("location-changed")); break;
       case "care": this.ui.care = t.dataset.p; this.draw(); break;
       case "maint": this.call("bambu_print_deck", "maintenance_done", { printer: t.dataset.p, task: t.dataset.t }); break;

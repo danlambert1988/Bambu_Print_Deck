@@ -194,3 +194,35 @@ async def test_spoolman_push(hass: HomeAssistant, aioclient_mock):
     assert ("POST", f"{base}/spool") in calls
     use = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/spool/42/use")]
     assert use and use[0][2] == {"use_weight": 20.0}
+
+
+async def test_history_keeps_model_preview(hass: HomeAssistant, hass_ws_client, tmp_path):
+    """At print end the model preview is saved for the history card, and the panel gets signed links for it."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from homeassistant.setup import async_setup_component
+    await setup_printer(hass)
+    src = hass.config_entries.async_get_entry("src1")
+    er.async_get(hass).async_get_or_create("image", "bambu_lab", "T_cover", suggested_object_id="p1s_t_cover_image",
+                                           config_entry=src, translation_key="cover_image")
+    assert await async_setup_component(hass, "websocket_api", {})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+    with patch("homeassistant.components.image.async_get_image", return_value=SimpleNamespace(content=png)):
+        hass.states.async_set("sensor.p1s_t_print_status", "running")
+        await hass.async_block_till_done(wait_background_tasks=True)
+        hass.states.async_set("sensor.p1s_t_print_status", "finish")
+        await hass.async_block_till_done(wait_background_tasks=True)
+    job = hass.states.get("sensor.print_deck_filament_in_stock").attributes["jobs"][0]
+    assert job["cover"] and not job.get("photo")
+    assert (Path(hass.config.path("bambu_print_deck/photos")) / f"{job['id']}.cover").read_bytes() == png
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "bambu_print_deck/photos", "jobs": [job["id"]]})
+    msg = await ws.receive_json()
+    urls = msg["result"][job["id"]]
+    assert "kind=cover" in urls["cover"] and "kind=photo" in urls["photo"] and "authSig" in urls["cover"]

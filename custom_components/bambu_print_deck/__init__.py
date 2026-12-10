@@ -93,6 +93,7 @@ class PrintDeck:
         self.autos = DeckAutomations(hass, self)
         self.spoolman = None
         self._tasks: set = set()
+        self._covers: dict = {}                  # model preview kept from the start of each print
 
     async def start(self) -> None:
         raw = await self.hass.async_add_executor_job((Path(__file__).parent / "frontend" / "bambu_colors.json").read_text)
@@ -110,6 +111,7 @@ class PrintDeck:
             st = self.hass.states.get(p["status"])
             if st and st.state in PRINTING and p["name"] not in self.ledger.data["current"]:
                 self.ledger.job_start(p["name"], self.task(p), dt_util.now(), self.progress(p))
+                self._bg(self._remember_cover(p))
         if opts.get(CONF_ENERGY):
             self.unsubs.append(async_track_state_change_event(self.hass, [opts[CONF_ENERGY]], self._energy))
         if opts.get(CONF_SPOOLMAN):
@@ -191,6 +193,7 @@ class PrintDeck:
                 was = old.state if old else ""
                 if new.state in PRINTING and was not in PRINTING:
                     self.ledger.job_start(p["name"], self.task(p), now, 0.0)
+                    self._bg(self._remember_cover(p))
                 elif new.state in ENDED and p["name"] in self.ledger.data["current"]:
                     self.scan(p, printing=True)        # catch the last drop before closing the job
                     w = self.state(p.get("weight"))
@@ -235,28 +238,54 @@ class PrintDeck:
         from .const import CONF_REORDER_DAYS
         self._auto(self.autos.reorder_check, self.ledger.reorder(dt_util.now().date(), int(self.opts.get(CONF_REORDER_DAYS, 14))))
 
-    async def _photo(self, p: dict, job: dict) -> None:
-        """A picture of the finished plate from the printer's camera, kept with the print log."""
-        cam = next((e["id"] for e in p["entities"] if e["id"].startswith("camera.")), None)
-        if not cam:
-            return
+    async def _cover(self, p: dict) -> bytes | None:
+        """The slicer's preview of the model on the plate (ha-bambulab's cover image), drawn in the filament colour."""
+        ent = next((e["id"] for e in p["entities"] if e["id"].startswith("image.") and (e.get("key") == "cover_image" or "cover" in e["id"])), None)
+        if not ent:
+            return None
         try:
-            from homeassistant.components.camera import async_get_image
-            img = await async_get_image(self.hass, cam, timeout=20)
+            from homeassistant.components.image import async_get_image
+            img = await async_get_image(self.hass, ent, timeout=15)
+            return img.content or None
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("Bambu Print Deck: no photo for %s: %s", job.get("id"), err)
+            _LOGGER.debug("Bambu Print Deck: no cover for %s: %s", p["name"], err)
+            return None
+
+    async def _remember_cover(self, p: dict) -> None:
+        """Kept from the start of a print in case the printer has moved on by the time it ends."""
+        if (data := await self._cover(p)):
+            self._covers[p["name"]] = data
+
+    async def _photo(self, p: dict, job: dict) -> None:
+        """Keep the model preview (shown on the history card) and a camera picture of the finished plate (shown on tap)."""
+        cover = await self._cover(p) or self._covers.pop(p["name"], None)
+        self._covers.pop(p["name"], None)
+        shot = None
+        cam = next((e["id"] for e in p["entities"] if e["id"].startswith("camera.")), None)
+        if cam:
+            try:
+                from homeassistant.components.camera import async_get_image
+                shot = (await async_get_image(self.hass, cam, timeout=20)).content
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Bambu Print Deck: no photo for %s: %s", job.get("id"), err)
+        if not cover and not shot:
             return
         folder = Path(self.hass.config.path(PHOTO_DIR))
 
         def write() -> None:
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / f"{job['id']}.jpg").write_bytes(img.content)
-            files = sorted(folder.glob("*.jpg"), key=lambda f: f.stat().st_mtime)
-            for old in files[:-KEEP_PHOTOS]:
-                old.unlink(missing_ok=True)
+            if shot:
+                (folder / f"{job['id']}.jpg").write_bytes(shot)
+            if cover:
+                (folder / f"{job['id']}.cover").write_bytes(cover)
+            for pat in ("*.jpg", "*.cover"):
+                files = sorted(folder.glob(pat), key=lambda f: f.stat().st_mtime)
+                for old in files[:-KEEP_PHOTOS]:
+                    old.unlink(missing_ok=True)
 
         await self.hass.async_add_executor_job(write)
-        job["photo"] = True
+        job["photo"] = bool(shot)
+        job["cover"] = bool(cover)
         self.save()
 
     def price_kwh(self) -> float:
@@ -326,13 +355,16 @@ class PhotoView(HomeAssistantView):
 
     async def get(self, request, job_id: str):
         from aiohttp import web
-        if not re.fullmatch(r"[a-z0-9_]+-\d{14}", job_id):
+        kind = request.query.get("kind", "photo")
+        if not re.fullmatch(r"[a-z0-9_]+-\d{14}", job_id) or kind not in ("photo", "cover"):
             return web.Response(status=404)
         hass = request.app["hass"]
-        f = Path(hass.config.path(PHOTO_DIR)) / f"{job_id}.jpg"
+        f = Path(hass.config.path(PHOTO_DIR)) / f"{job_id}.{'jpg' if kind == 'photo' else 'cover'}"
         if not await hass.async_add_executor_job(f.exists):
             return web.Response(status=404)
-        return web.FileResponse(f, headers={"Cache-Control": "private, max-age=86400"})
+        data = await hass.async_add_executor_job(f.read_bytes)
+        ctype = "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+        return web.Response(body=data, content_type=ctype, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "bambu_print_deck/photos", vol.Required("jobs"): [str]})
@@ -340,8 +372,9 @@ class PhotoView(HomeAssistantView):
 def ws_photos(hass: HomeAssistant, connection, msg) -> None:
     from datetime import timedelta
     from homeassistant.components.http.auth import async_sign_path
-    urls = {j: async_sign_path(hass, f"{PHOTO_URL}/{j}", timedelta(hours=1), refresh_token_id=connection.refresh_token_id) for j in msg["jobs"][:100]
-            if re.fullmatch(r"[a-z0-9_]+-\d{14}", j)}
+    def sign(j: str, kind: str) -> str:
+        return async_sign_path(hass, f"{PHOTO_URL}/{j}?kind={kind}", timedelta(hours=1), refresh_token_id=connection.refresh_token_id)
+    urls = {j: {"photo": sign(j, "photo"), "cover": sign(j, "cover")} for j in msg["jobs"][:100] if re.fullmatch(r"[a-z0-9_]+-\d{14}", j)}
     connection.send_result(msg["id"], urls)
 PANEL_URL = "print-deck"
 
