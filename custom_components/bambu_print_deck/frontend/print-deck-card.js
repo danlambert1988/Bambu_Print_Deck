@@ -11,7 +11,7 @@
  * No dependencies: plain custom elements, SVG and CSS.
  */
 (() => {
-  const VERSION = "0.6.0";
+  const VERSION = "0.6.1";
   const SUMMARY = "sensor.print_deck_filament_in_stock";
   // The summary sensor's id can carry an area prefix (sensor.office_bambu_print_deck_...), so find it by what it holds.
   const findSummary = (hass, cfg) => {
@@ -132,6 +132,7 @@
     setConfig(c) { this.config = c || {}; this._sig = ""; }
     set hass(h) {
       this._hass = h;
+      if (this._cam) this._cam.hass = h;
       const sig = this.signature();
       if (sig !== this._sig) { this._sig = sig; this.paint(); }
     }
@@ -149,6 +150,7 @@
         const r = this.shadowRoot.querySelector("ha-card");
         r.addEventListener("click", (ev) => this.onClick(ev));
         r.addEventListener("change", (ev) => this.onChange && this.onChange(ev));
+        this.afterPaint && this.afterPaint();
         return;
       }
       const t = document.createElement("template");
@@ -157,6 +159,7 @@
       const ac = [...root.childNodes], bc = [...fresh.childNodes];
       for (let i = 0; i < bc.length; i++) { if (i < ac.length) morph(ac[i], bc[i]); else root.appendChild(bc[i]); }
       for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+      this.afterPaint && this.afterPaint();
     }
     rerender() { this._sig = ""; this.hass = this._hass; }
     onClick(ev) {
@@ -203,7 +206,7 @@
       const cam = this.st(this.e("camera", "camera"));
       const tr = this.trays().map((t) => { const s = this.st(t.id); return s ? s.state + JSON.stringify([s.attributes.color, s.attributes.remain, s.attributes.active, s.attributes.empty]) : ""; });
       const hum = [1, 2, 3, 4].map((n) => this.val(this.e(`ams_${n}_humidity`)) + this.val(this.e(`ams_${n}_drying`, "binary_sensor")));
-      return ids.map((i) => this.val(i)).join("|") + tr.join("|") + hum.join("|") + (COLOURS ? "c" : "") + (cam ? cam.attributes.access_token : "");
+      return ids.map((i) => this.val(i)).join("|") + tr.join("|") + hum.join("|") + (COLOURS ? "c" : "");
     }
     css() {
       return `
@@ -235,10 +238,8 @@
         .alert { margin-top: 10px; padding: 7px 10px; border-radius: 12px; font-size: 12px; line-height: 1.3;
                  background: rgba(255,82,82,.12); border: 1px solid rgba(255,82,82,.45); color: #ff8a80; }
         .alert.amber { background: rgba(255,183,77,.1); border-color: rgba(255,183,77,.45); color: var(--bf-amber); }
-        .cam { margin-top: 12px; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 9; background: #000 center / cover no-repeat;
-               border: 1px solid rgba(255,255,255,.08); position: relative; }
-        .cam img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .cam .off { position: absolute; inset: 0; display: grid; place-items: center; color: #455a64; font-size: 12px; }
+        .cam { margin-top: 12px; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 9; background: #000;
+               border: 1px solid rgba(255,255,255,.08); --ha-card-border-radius: 0; --ha-card-border-width: 0; }
         .fil { margin-top: 14px; }
         .amsh { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; margin: 8px 0 4px;
                 border-radius: 12px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); }
@@ -252,7 +253,7 @@
                     animation: bf-glow 2s ease-in-out infinite; }
         .dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); }
         .slot.use .dot { box-shadow: 0 0 0 2px #0b1316, 0 0 0 4px #ff1744, 0 0 10px 2px rgba(255,23,68,.6); }
-        .dot.empty { border: 2px dashed #455a64; background: transparent; }
+        .dot.none { border: 2px dashed #455a64; background: transparent; box-sizing: border-box; }
         .sl { min-width: 0; }
         .sl .t { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sl .t em { font-style: normal; color: #ff5252; font-size: 9px; font-weight: 800; letter-spacing: 1px; border: 1px solid #ff5252;
@@ -341,12 +342,24 @@
     camHtml() {
       if (this.config.camera === false) return "";
       const id = this.e("camera", "camera");
-      const st = this.st(id);
-      if (!st) return "";
-      const pic = st.attributes.entity_picture;
-      const ok = pic && !["unavailable", "unknown"].includes(st.state);
-      const src = ok ? pic.replace("/api/camera_proxy/", "/api/camera_proxy_stream/") : "";
-      return `<div class="cam" data-e="${id}">${ok ? `<img src="${src}" alt="" loading="lazy" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='${pic}'}">` : `<div class="off">Camera off</div>`}</div>`;
+      if (!this.st(id)) return "";
+      return `<div class="cam" data-keep data-camid="${id}"></div>`;
+    }
+    // The camera is Home Assistant's own picture card (live stream where the printer has one), mounted once.
+    async afterPaint() {
+      const box = this.shadowRoot.querySelector(".cam[data-camid]");
+      if (!box || box.firstElementChild || this._camBusy) return;
+      this._camBusy = true;
+      try {
+        const id = box.dataset.camid;
+        const st = this.st(id);
+        const helpers = await window.loadCardHelpers();
+        const el = helpers.createCardElement({ type: "picture-entity", entity: id, show_name: false, show_state: false,
+          camera_view: st && (st.attributes.supported_features & 2) ? "live" : "auto", aspect_ratio: "16:9" });
+        el.hass = this._hass;
+        box.appendChild(el);
+        this._cam = el;
+      } catch (e) { /* no camera */ } finally { this._camBusy = false; }
     }
     machine(m) {
       const nozGlow = m.noz > 60 ? Math.min(1, (m.noz - 40) / 220) : 0;
@@ -402,13 +415,14 @@
       const s = this.st(t.id);
       const a = s ? s.attributes : {};
       if (!s || a.empty || ["unknown", "unavailable", "Empty", "empty"].includes(s.state)) {
-        return `<div class="slot" data-e="${t.id}"><div class="dot empty"></div><div class="sl"><div class="t muted">Empty · slot ${t.slot || "ext"}</div></div><div class="pc"></div></div>`;
+        return `<div class="slot" data-e="${t.id}"><div class="dot none"></div><div class="sl"><div class="t muted">Empty · slot ${t.slot || "ext"}</div></div><div class="pc"></div></div>`;
       }
       const col = hex6(a.color);
       const rem = num(a.remain, -1);
       const use = !!a.active;
       const cname = colourName(a);
-      const mat = (a.name && a.name !== "?" ? a.name : a.type || "Unknown").replace("Bambu ", "");
+      const unknown = !a.name || a.name === "?";
+      const mat = unknown ? "Unknown spool (no RFID)" : a.name.replace("Bambu ", "");
       const rc = rem < 0 ? "#607d8b" : rem < 15 ? "var(--bf-red)" : rem < 30 ? "var(--bf-amber)" : "var(--bf-accent)";
       return `<div class="slot ${use ? "use" : ""}" data-e="${t.id}" title="${esc(mat + (cname ? " · " + cname : ""))}">
         <div class="dot" style="background:${col}"></div>
@@ -685,7 +699,7 @@
              ${top.filter((c) => c.g[hv] > 0).sort((a, b) => b.g[hv] - a.g[hv]).map((c) => `<div class="row" style="gap:6px;margin-top:4px"><span class="sw" style="width:10px;height:10px;background:${c.hex}"></span><span style="flex:1">${esc(c.name)}</span><b>${fmt(c.g[hv])}</b></div>`).join("")}
            </div>` : ""}
         </div>`}
-        <div class="small muted">${trend === null ? "Tap a bar for the colour breakdown." : `This ${per}: <b class="${trend > 0 ? "up" : "down"}">${trend > 0 ? "▲" : "▼"} ${Math.abs(trend)}%</b> vs last ${per} (${fmt(last)} vs ${fmt(prev)}).`}</div>
+        ${totals.every((t) => !t) ? "" : `<div class="small muted">${trend === null ? "Tap a bar for the colour breakdown." : `This ${per}: <b class="${trend > 0 ? "up" : "down"}">${trend > 0 ? "▲" : "▼"} ${Math.abs(trend)}%</b> vs last ${per} (${fmt(last)} vs ${fmt(prev)}).`}</div>
         <div class="two">
           <div>
             <div class="small muted" style="margin-bottom:6px">Most used colours (${{ day: "30 days", week: "12 weeks", month: "12 months", year: "all years" }[this.ui.period]})</div>
@@ -704,7 +718,7 @@
             <div class="small muted" style="margin:14px 0 6px">All time by printer</div>
             ${Object.entries(A.printer_totals || {}).map(([p, g]) => `<div class="row between small"><span>${esc(p)}</span><b>${fmt(g)}</b></div>`).join("") || `<div class="small muted">Nothing yet.</div>`}
           </div>
-        </div>`;
+        </div>`}`;
     }
     act(a, d) {
       if (a === "period") { this.ui.period = d.v; this.ui.hover = -1; }

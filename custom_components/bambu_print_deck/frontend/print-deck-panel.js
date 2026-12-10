@@ -133,9 +133,9 @@ const CSS = `
   .auto b { font-size: 14px; } .auto .d { font-size: 12px; color: #90a4ae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .auto .m { font-size: 10px; color: #607d8b; margin-top: 2px; }
   /* filament */
-  .ftop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.8fr); gap: 14px; margin-bottom: 16px; }
+  .ftop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
   .fmain { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-  @media (max-width: 1250px) { .ftop { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ftop .shopcard { grid-column: 1 / -1; } .fmain { grid-template-columns: 1fr; } }
+  @media (max-width: 1250px) { .ftop { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fmain { grid-template-columns: 1fr; } }
   .shoprow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.06); }
   .shoprow:first-of-type { border-top: 0; }
   .shoprow .t { font-weight: 600; font-size: 14px; } .shoprow .s { font-size: 12px; color: #90a4ae; }
@@ -386,7 +386,7 @@ class PrintDeckPanel extends HTMLElement {
         ${cell("Door", door ? "Open" : "Closed", this.one(p, "binary_sensor", "door"), door ? "color:#ffb74d" : "")}
         ${cell("Airduct", bad(S("airduct_mode")) ? "–" : esc(titleCase(S("airduct_mode"))), `sensor.${p.prefix}_airduct_mode`)}
       </div>
-      ${blocked || !(pause || stop) ? `<div class="note">${svg("cloud", 14)}Cloud mode: light and camera only</div>` : ""}
+      ${!(pause || stop) ? `<div class="note">${svg("cloud", 14)}Cloud mode: light and camera only</div>` : blocked ? `<div class="note">${svg("cloud", 14)}Cloud mode: some controls may not respond</div>` : ""}
     </div>`;
   }
   careHtml() {
@@ -396,7 +396,8 @@ class PrintDeckPanel extends HTMLElement {
     const sel = ps.find((p) => p.name === this.ui.care) || ps[0];
     const tasks = M[sel.name] || [];
     const hrs = (A.printer_hours || {})[sel.name];
-    return `<div class="card"><div class="row between"><div class="h" style="margin:0">Care</div><span class="small muted">${hrs !== undefined ? Math.round(hrs) + " h printed" : ""}</span></div>
+    const fresh = tasks.length && tasks.every((t) => t.since_h < 0.5);
+    return `<div class="card"><div class="row between"><div class="h" style="margin:0">Care</div><span class="small muted">${hrs !== undefined ? Math.round(hrs) + " h on the printer's counter" : ""}</span></div>
       <div class="chips" style="margin-top:12px">${ps.map((p) => { const due = (M[p.name] || []).filter((t) => t.due).length;
         return `<button class="chip ${p === sel ? "sel" : ""}" data-act="care" data-p="${esc(p.name)}">${esc(p.name)}${due ? ` · <span style="color:#ffb74d">${due} due</span>` : ""}</button>`; }).join("")}</div>
       ${tasks.length ? tasks.map((t) => `<div class="task"><span>${esc(t.name.replace(/^Clean and lubricate /, "Lubricate ").replace(/^Check the /, "Check ").replace(/ for wear and clogs/, "").replace(/^Replace the /, "Replace "))}</span>
@@ -404,6 +405,7 @@ class PrintDeckPanel extends HTMLElement {
         <span class="small" style="text-align:right">${Math.round(t.since_h)} / ${t.every_h} h</span>
         <button class="btn" style="padding:6px 8px" data-act="maint" data-p="${esc(sel.name)}" data-t="${t.key}">Done</button></div>`).join("")
         : `<div class="small muted">Counting starts from this printer's next print.</div>`}
+      ${fresh ? `<div class="small muted" style="margin-top:10px">Counting from today. Did you service something recently? Leave it; if a job is overdue, it'll tell you as the hours add up.</div>` : ""}
     </div>`;
   }
   autosHtml() {
@@ -437,12 +439,6 @@ class PrintDeckPanel extends HTMLElement {
         ${tile("Full rolls", "spool", full, `${A.full_rolls || 0} unopened · ${A.full_spools || 0} loaded`)}
         ${tile("Part rolls", "spool", A.part_rolls || 0, A.empty_spools ? `${A.empty_spools} empty spool${A.empty_spools > 1 ? "s" : ""} still loaded` : "in AMS or on the shelf")}
         ${tile("Used 30 days", "spool", kg(num(this.val("sensor.print_deck_used_month"))), "")}
-        <div class="card shopcard"><div class="row between"><div class="h" style="margin:0">Shopping list</div>${sm ? `<span class="pill ${sm.ok ? "on" : "bad"}" data-act="sync">Spoolman ${sm.ok ? "· " + sm.linked : "offline"}</span>` : ""}</div>
-          <div style="margin-top:8px">${shop.length ? shop.slice(0, 4).map((r) => `<div class="shoprow"><span class="ball" style="background-color:${r.hex}"></span>
-            <div style="min-width:0"><div class="t">${esc(r.material.replace("Bambu ", ""))} ${esc(r.colour)}</div>
-            <div class="s">${r.days_left == null ? (r.stock_g ? r.stock_g + " g left" : "empty") : "runs out in about " + r.days_left + " days · " + r.stock_g + " g left"}</div></div>
-            <button class="btn on" data-act="ordered" data-k="${r.key}">${svg("cart", 14)}Ordered</button></div>`).join("") + (shop.length > 4 ? `<div class="small muted">+${shop.length - 4} more in your to-do list</div>` : "")
-            : `<div class="small muted" style="padding:10px 0">Nothing to buy. Colours appear here when they're under 250 g or will run out within your reorder window.</div>`}</div></div>
       </div>
       <div class="fmain">
         <div class="card"><div class="row between" style="margin-bottom:6px"><span></span><button class="btn" data-act="addtoggle">${this.ui.add ? "Close" : "+ Add filament"}</button></div>
@@ -450,7 +446,16 @@ class PrintDeckPanel extends HTMLElement {
           ${groups.length ? groups.map((g) => `<div class="grp"><h4>${esc(g.m || "Other")}</h4>${g.rows.map((r) => this.stockRow(r, reorder.has(r.key))).join("")}</div>`).join("")
             : `<div class="empty">No filament yet. Spools in your AMS appear here on their own; add unopened rolls with + Add filament.</div>`}
         </div>
-        <div class="card"><div class="h">Spools by printer</div>${this.deck.printers.map((p) => this.ringsHtml(p)).join("")}</div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card shopcard"><div class="row between"><div class="h" style="margin:0">Shopping list</div>${sm ? `<span class="pill ${sm.ok ? "on" : "bad"}" data-act="sync">Spoolman ${sm.ok ? "· " + sm.linked : "offline"}</span>` : ""}</div>
+          <div style="margin-top:8px">${shop.length ? shop.slice(0, 4).map((r) => `<div class="shoprow"><span class="ball" style="background-color:${r.hex}"></span>
+            <div style="min-width:0"><div class="t">${esc(r.material.replace("Bambu ", ""))} ${esc(r.colour)}</div>
+            <div class="s">${r.days_left == null ? (r.stock_g ? r.stock_g + " g left" : "empty") : "runs out in about " + r.days_left + " days · " + r.stock_g + " g left"}</div></div>
+            <button class="btn on" data-act="ordered" data-k="${r.key}">${svg("cart", 14)}Ordered</button></div>`).join("") + (shop.length > 4 ? `<div class="small muted">+${shop.length - 4} more in your to-do list</div>` : "")
+            : `<div class="small muted" style="padding:10px 0">Nothing to buy. Colours appear here when they're under 250 g or will run out within your reorder window.</div>`}</div></div>
+
+          <div class="card"><div class="h">Spools by printer</div>${this.deck.printers.map((p) => this.ringsHtml(p)).join("")}</div>
+        </div>
       </div>`;
   }
   stockRow(r, low) {
