@@ -11,7 +11,7 @@
  * No dependencies: plain custom elements, SVG and CSS.
  */
 (() => {
-  const VERSION = "0.5.0";
+  const VERSION = "0.5.1";
   const SUMMARY = "sensor.print_deck_filament_in_stock";
   // The summary sensor's id can carry an area prefix (sensor.office_bambu_print_deck_...), so find it by what it holds.
   const findSummary = (hass, cfg) => {
@@ -124,6 +124,7 @@
       const a = ev.composedPath().find((n) => n.dataset && (n.dataset.act || n.dataset.e));
       if (!a) return;
       if (a.dataset.act) { ev.stopPropagation(); this.act(a.dataset.act, a.dataset, ev); return; }
+      ev.stopPropagation();          // the page around this card must not open it a second time
       const e = new Event("hass-more-info", { bubbles: true, composed: true });
       e.detail = { entityId: a.dataset.e };
       this.dispatchEvent(e);

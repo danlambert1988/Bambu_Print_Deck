@@ -407,6 +407,7 @@ class PrintDeckPanel extends HTMLElement {
     if (!t || t.disabled) return;
     if (t.dataset.tabGo) { this.tab = t.dataset.tabGo; history.replaceState(null, "", "#" + this.tab); this.build(); return; }
     if (t.dataset.e && !t.dataset.act) {
+      ev.stopPropagation();
       const e = new Event("hass-more-info", { bubbles: true, composed: true }); e.detail = { entityId: t.dataset.e }; this.dispatchEvent(e); return;
     }
     const id = t.dataset.id;
