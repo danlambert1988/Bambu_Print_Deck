@@ -650,27 +650,34 @@ class PrintDeckPanel extends HTMLElement {
     const W = 760, Ht = 250, padL = 52, padR = 92, padT = 10, x0 = padL, x1 = W - padR;
     const start = Date.now() - 7 * 864e5, span = 7 * 864e5;
     const X = (t) => x0 + (x1 - x0) * Math.max(0, Math.min(1, (t - start) / span));
-    const Y = (v) => padT + Ht - Ht * Math.max(0, Math.min(70, v)) / 70;
+    // Zoomed to the readings (5% steps) so the lines spread out; the warning zones are drawn where they fall.
+    const all = hum.flatMap((h) => ((H && H.data[h.entity]) || []).map((p) => parseFloat(p.s)).filter((v) => isFinite(v)));
+    let lo = all.length ? Math.floor((Math.min(...all) - 2) / 5) * 5 : 20, hi = all.length ? Math.ceil((Math.max(...all) + 2) / 5) * 5 : 60;
+    lo = Math.max(0, lo); hi = Math.min(100, Math.max(hi, lo + 15));
+    const Y = (v) => padT + Ht - Ht * (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo);
     const series = hum.map((h, i) => {
       const pts = ((H && H.data[h.entity]) || []).map((p) => [p.lu * 1000, parseFloat(p.s)]).filter((p) => isFinite(p[1]));
       return { ...h, col: PAL[i % PAL.length], d: pts.map((p, j) => (j ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("") };
     });
     const days = []; for (let i = 0; i <= 7; i++) days.push(start + i * 864e5);
+    const ticks = []; for (let v = lo; v <= hi; v += 5) ticks.push(v);
+    const zone = (a, b, fill) => { const y1 = Y(Math.min(b, hi)), y2 = Y(Math.max(a, lo)); return y2 - y1 > 1 ? `<rect x="${x0}" y="${y1}" width="${x1 - x0}" height="${y2 - y1}" fill="${fill}"/>` : ""; };
+    const lx = x1 + 6 + (padR - 10) / 2;
+    const tag = (a, b, txt, sub, bg, fg) => { const y1 = Y(Math.min(b, hi)), y2 = Y(Math.max(a, lo)); if (y2 - y1 < 22) return "";
+      const m = (y1 + y2) / 2; return `${bg ? `<rect x="${x1 + 6}" y="${y1 + 2}" width="${padR - 10}" height="${y2 - y1 - 4}" rx="6" fill="${bg}"/>` : ""}
+        <text x="${lx}" y="${m - 1}" fill="${fg}">${txt}</text><text x="${lx}" y="${m + 12}" fill="${fg}" font-size="9.5" letter-spacing="1">${sub}</text>`; };
     return `<div class="card"><div class="h" style="font-size:17px;letter-spacing:4px">AMS humidity</div>
       <div class="hleg">${series.map((s) => `<span><i style="background:${s.col}"></i>${esc(s.name)}</span>`).join("")}</div>
       <svg viewBox="0 0 ${W} ${padT + Ht + 30}" style="width:100%;height:auto;display:block">
-        <rect x="${x0}" y="${Y(70)}" width="${x1 - x0}" height="${Y(50) - Y(70)}" fill="rgba(255,82,82,.16)"/>
-        <rect x="${x0}" y="${Y(50)}" width="${x1 - x0}" height="${Y(40) - Y(50)}" fill="rgba(255,183,77,.14)"/>
-        ${[0, 10, 20, 30, 40, 50, 60, 70].map((v) => `<line x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.06)"/><text x="${x0 - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="#90a4ae">${v}%</text>`).join("")}
+        ${zone(50, 100, "rgba(255,82,82,.16)")}${zone(40, 50, "rgba(255,183,77,.14)")}${zone(0, 40, "rgba(77,182,172,.05)")}
+        ${ticks.map((v) => `<line x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.06)"/><text x="${x0 - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="#90a4ae">${v}%</text>`).join("")}
         <text x="14" y="${padT + Ht / 2}" transform="rotate(-90 14 ${padT + Ht / 2})" text-anchor="middle" font-size="11" letter-spacing="1.5" fill="#90a4ae">RELATIVE HUMIDITY</text>
         ${days.map((t) => `<text x="${X(t)}" y="${padT + Ht + 20}" text-anchor="middle" font-size="12" fill="#b0bec5">${new Date(t).toLocaleDateString([], { day: "numeric", month: "short" })}</text>`).join("")}
         ${series.map((s) => s.d ? `<path d="${s.d}" fill="none" stroke="${s.col}" stroke-width="2" stroke-linejoin="round"/>` : "").join("")}
         <g font-size="11" text-anchor="middle">
-          <rect x="${x1 + 6}" y="${Y(70) + 4}" width="${padR - 10}" height="${Y(50) - Y(70) - 8}" rx="6" fill="rgba(255,82,82,.18)"/>
-          <text x="${x1 + 6 + (padR - 10) / 2}" y="${(Y(70) + Y(50)) / 2}" fill="#ff8a80">&gt; 50%</text><text x="${x1 + 6 + (padR - 10) / 2}" y="${(Y(70) + Y(50)) / 2 + 14}" fill="#ff8a80" font-size="9.5" letter-spacing="1">TOO HUMID</text>
-          <rect x="${x1 + 6}" y="${Y(50) + 3}" width="${padR - 10}" height="${Y(40) - Y(50) - 6}" rx="6" fill="rgba(255,183,77,.18)"/>
-          <text x="${x1 + 6 + (padR - 10) / 2}" y="${(Y(50) + Y(40)) / 2 - 1}" fill="#ffcc80">40 – 50%</text><text x="${x1 + 6 + (padR - 10) / 2}" y="${(Y(50) + Y(40)) / 2 + 12}" fill="#ffcc80" font-size="9.5" letter-spacing="1">WARNING</text>
-          <text x="${x1 + 6 + (padR - 10) / 2}" y="${Y(30)}" fill="#80cbc4">&lt; 40%</text><text x="${x1 + 6 + (padR - 10) / 2}" y="${Y(30) + 14}" fill="#80cbc4" font-size="9.5" letter-spacing="1">GOOD</text>
+          ${tag(50, 100, "&gt; 50%", "TOO HUMID", "rgba(255,82,82,.18)", "#ff8a80")}
+          ${tag(40, 50, "40 – 50%", "WARNING", "rgba(255,183,77,.18)", "#ffcc80")}
+          ${tag(0, 40, "&lt; 40%", "GOOD", "", "#80cbc4")}
         </g>
       </svg>${H ? "" : `<div class="small muted">Loading the last 7 days…</div>`}</div>`;
   }

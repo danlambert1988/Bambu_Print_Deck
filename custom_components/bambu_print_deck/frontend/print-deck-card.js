@@ -881,7 +881,7 @@
     deckHtml(A, B, top, totals, max, unit, fmt, sumCol, tot, byPrinter, hv) {
       const n = B.labels.length || 1;
       const W = 1000, H = 250, padL = 70, padT = 26, bw = (W - padL) / n;
-      const step = [50, 100, 200, 250, 500, 1000, 2000, 5000].find((x) => max / x <= 7) || 10000;
+      const step = [2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find((x) => max / x <= 7) || 10000;
       const yMax = Math.max(step, Math.ceil(max / step) * step);
       const ticks = []; for (let t = 0; t <= yMax; t += step) ticks.push(t);
       const y = (v) => padT + H - H * v / yMax;
