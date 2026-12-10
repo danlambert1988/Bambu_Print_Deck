@@ -1,0 +1,99 @@
+import datetime as dt
+import json
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "custom_components" / "bambu_fleet"))
+
+from ledger import Colours, Ledger, read_tray  # noqa: E402
+
+COLOURS = Colours(json.loads((ROOT / "custom_components" / "bambu_fleet" / "frontend" / "bambu_colors.json").read_text()))
+T0 = dt.datetime(2026, 12, 10, 9, 0)
+
+
+def tray(remain, uuid="A" * 32, active=True, fid="GFA01", col="000000FF", name="Bambu PLA Matte", weight="1000"):
+    return {"name": name, "type": "PLA", "filament_id": fid, "color": "#" + col, "cols": [col],
+            "remain": remain, "remain_enabled": True, "tray_uuid": uuid, "tray_weight": weight,
+            "active": active, "empty": False}
+
+
+def test_colour_name_lookup():
+    led = Ledger(COLOURS)
+    info = led.colour_of(read_tray(tray(80)))
+    assert info["colour"] == "Charcoal" and info["code"] == "11101"
+
+
+def test_usage_only_while_printing_and_per_colour():
+    led = Ledger(COLOURS)
+    led.observe_tray("p1s", "AMS1 T1", tray(80), T0, printing=False)
+    assert led.observe_tray("p1s", "AMS1 T1", tray(78), T0, printing=False) == 0
+    led.job_start("p1s", "bracket", T0)
+    assert led.observe_tray("p1s", "AMS1 T1", tray(75), T0, printing=True) == 30.0
+    job = led.job_end("p1s", "finish", T0 + dt.timedelta(hours=1))
+    assert job["grams"] == 30.0 and job["minutes"] == 60
+    assert led.data["totals"]["bambu_pla_matte_charcoal"] == 30.0
+
+
+def test_exact_weight_scales_job():
+    led = Ledger(COLOURS)
+    led.observe_tray("x2d", "AMS1 T1", tray(50), T0, False)
+    led.job_start("x2d", "box", T0)
+    led.observe_tray("x2d", "AMS1 T1", tray(46), T0, True)          # 40 g estimated
+    led.job_end("x2d", "finish", T0, exact_g=36.5)
+    assert led.data["totals"]["bambu_pla_matte_charcoal"] == 36.5
+    assert led.data["jobs"][-1]["exact"] is True
+
+
+def test_exact_weight_without_drop_goes_to_feeding_spool():
+    led = Ledger(COLOURS)
+    led.job_start("p2s", "clip", T0)
+    led.job_end("p2s", "finish", T0, exact_g=12, feeding=tray(-1, uuid=""))
+    assert led.data["totals"]["bambu_pla_matte_charcoal"] == 12
+
+
+def test_spool_swap_is_not_usage():
+    led = Ledger(COLOURS)
+    led.job_start("p1s", "x", T0)
+    led.observe_tray("p1s", "AMS1 T1", tray(90), T0, True)
+    assert led.observe_tray("p1s", "AMS1 T1", tray(20), T0, True) == 0
+
+
+def test_new_spool_opens_a_roll_from_stock():
+    led = Ledger(COLOURS)
+    led.add_stock("Bambu PLA Matte", "Charcoal", 3, 1000, T0)
+    led.observe_tray("p1s", "AMS1 T1", tray(100, uuid="B" * 32), T0, False)
+    led.observe_tray("p1s", "AMS1 T2", tray(40, uuid="C" * 32), T0, False)   # part roll, no stock change
+    row = next(r for r in led.summary(T0.date()) if r["key"] == "bambu_pla_matte_charcoal")
+    assert row["full_rolls"] == 2 and row["part_rolls"] == 2
+    assert row["part_g"] == 1400 and row["stock_g"] == 3400
+
+
+def test_windows_and_series():
+    led = Ledger(COLOURS)
+    led.job_start("p1s", "x", T0 - dt.timedelta(days=10))
+    led.observe_tray("p1s", "S", tray(80), T0 - dt.timedelta(days=10), True)
+    led.observe_tray("p1s", "S", tray(79), T0 - dt.timedelta(days=10), True)
+    led.observe_tray("p1s", "S", tray(77), T0, True)
+    row = led.summary(T0.date())[0]
+    assert row["used_day_g"] == 20 and row["used_week_g"] == 20 and row["used_month_g"] == 30
+    s = led.daily_series(T0.date(), days=14)
+    assert s["colours"][0]["g"][-1] == 20 and s["printers"][0]["name"] == "p1s"
+
+
+def test_unload_moves_to_shelf():
+    led = Ledger(COLOURS)
+    led.observe_tray("p1s", "AMS1 T1", tray(60), T0, False)
+    led.unload_missing("p1s", [])
+    assert led.data["spools"]["A" * 32]["location"] == "Shelf"
+
+
+def test_monthly_series():
+    led = Ledger(COLOURS)
+    led.job_start("p1s", "x", T0)
+    led.observe_tray("p1s", "S", tray(80), T0 - dt.timedelta(days=40), True)
+    led.observe_tray("p1s", "S", tray(79), T0 - dt.timedelta(days=40), True)
+    led.observe_tray("p1s", "S", tray(78), T0, True)
+    s = led.monthly_series(T0.date(), 3)
+    assert s["months"] == ["2026-10", "2026-11", "2026-12"]
+    assert s["colours"][0]["g"] == [10.0, 0.0, 10.0]

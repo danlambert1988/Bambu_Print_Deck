@@ -1,0 +1,67 @@
+"""End-to-end in a real Home Assistant core: fake ha-bambulab entities, Bambu Fleet set up through its
+config flow, one print run, stock services. Needs pytest-homeassistant-custom-component."""
+import pytest
+
+pytest.importorskip("pytest_homeassistant_custom_component")
+
+from homeassistant.core import HomeAssistant  # noqa: E402
+from homeassistant.helpers import entity_registry as er  # noqa: E402
+from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: E402
+
+DOMAIN = "bambu_fleet"
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+def tray(remain, uuid="A" * 32):
+    return {"name": "Bambu PLA Matte", "type": "PLA", "filament_id": "GFA01", "color": "#000000FF",
+            "cols": ["000000FF"], "remain": remain, "remain_enabled": True, "tray_uuid": uuid,
+            "tray_weight": "1000", "active": True, "empty": False}
+
+
+async def setup_printer(hass: HomeAssistant):
+    src = MockConfigEntry(domain="bambu_lab", title="P1S_TEST", entry_id="src1")
+    src.add_to_hass(hass)
+    reg = er.async_get(hass)
+    for key, uid, eid in (("print_status", "T_print_status", "sensor.p1s_t_print_status"),
+                          ("print_weight", "T_print_weight", "sensor.p1s_t_print_weight"),
+                          ("active_tray", "T_active_tray", "sensor.p1s_t_active_tray"),
+                          ("tray", "T_AMS_tray_1", "sensor.p1s_t_ams_1_tray_1")):
+        reg.async_get_or_create("sensor", "bambu_lab", uid, suggested_object_id=eid.split(".")[1],
+                                config_entry=src, translation_key=key)
+    hass.states.async_set("sensor.p1s_t_print_status", "idle")
+    hass.states.async_set("sensor.p1s_t_ams_1_tray_1", "Bambu PLA Matte", tray(80))
+    hass.states.async_set("sensor.p1s_t_print_weight", "0")
+    hass.states.async_set("sensor.p1s_t_active_tray", "Bambu PLA Matte", tray(80))
+
+
+async def test_print_run_and_stock(hass: HomeAssistant):
+    await setup_printer(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["type"] == "form"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"printers": ["src1"]})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+
+    hass.states.async_set("sensor.p1s_t_print_status", "running")
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.p1s_t_ams_1_tray_1", "Bambu PLA Matte", tray(77))
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.p1s_t_print_weight", "28.0")
+    hass.states.async_set("sensor.p1s_t_print_status", "finish")
+    await hass.async_block_till_done()
+
+    used = hass.states.get("sensor.bambu_fleet_used_bambu_pla_matte_charcoal")
+    assert used is not None and float(used.state) == 28.0
+    assert float(hass.states.get("sensor.bambu_fleet_used_today").state) == 28.0
+
+    await hass.services.async_call(DOMAIN, "add_stock", {"material": "Bambu PLA Matte", "colour": "Charcoal",
+                                                         "rolls": 2}, blocking=True)
+    await hass.async_block_till_done()
+    summ = hass.states.get("sensor.bambu_fleet_filament_in_stock")
+    row = summ.attributes["colours"][0]
+    assert row["full_rolls"] == 2 and row["part_rolls"] == 1 and row["part_g"] == 770
+    assert summ.attributes["jobs"][0]["grams"] == 28.0 and summ.attributes["jobs"][0]["exact"]

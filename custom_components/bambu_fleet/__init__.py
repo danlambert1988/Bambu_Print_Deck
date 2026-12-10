@@ -1,0 +1,244 @@
+"""Bambu Fleet: filament usage, spools and stock across every Bambu Lab printer in Home Assistant.
+
+Builds on the ha-bambulab integration (bambu_lab): it reads that integration's entities and never talks
+to a printer itself.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+from pathlib import Path
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
+from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import CONF_NAMES, CONF_PRINTERS, DOMAIN, ENDED, PRINTING, SIGNAL_NEW_COLOUR, SIGNAL_UPDATE, STORE_VERSION
+from .ledger import Colours, Ledger
+
+_LOGGER = logging.getLogger(__name__)
+PLATFORMS = [Platform.SENSOR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+KEYS = {"print_status": "status", "print_weight": "weight", "active_tray": "active", "task_name": "task"}
+TRAYS = {"tray", "external_spool"}
+
+
+def slot_label(entity_id: str) -> str:
+    m = re.search(r"_ams_(\d+)_tray_(\d+)$", entity_id)
+    if m:
+        return "AMS%s T%s" % m.groups()
+    m = re.search(r"_ams_(\d+)_", entity_id)
+    return "External" if "externalspool" in entity_id else ("AMS%s" % m.group(1) if m else entity_id)
+
+
+def resolve_printers(hass: HomeAssistant, entry_ids: list, names: dict) -> list:
+    """For each chosen ha-bambulab entry: its status, weight, task, active-tray and tray entities."""
+    reg = er.async_get(hass)
+    dreg = dr.async_get(hass)
+    out = []
+    for eid in entry_ids:
+        p = {"entry_id": eid, "trays": {}}
+        for ent in er.async_entries_for_config_entry(reg, eid):
+            if ent.platform != "bambu_lab" or ent.disabled_by:
+                continue
+            if ent.translation_key in KEYS:
+                p[KEYS[ent.translation_key]] = ent.entity_id
+                if ent.translation_key == "print_status" and ent.device_id:
+                    dev = dreg.async_get(ent.device_id)
+                    p["device"] = (dev.name_by_user or dev.name) if dev else eid
+            elif ent.translation_key in TRAYS:
+                p["trays"][ent.entity_id] = slot_label(ent.entity_id)
+        if "status" in p:
+            p["name"] = names.get(eid) or p.get("device") or eid
+            out.append(p)
+    return out
+
+
+class Fleet:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry):
+        self.hass = hass
+        self.entry = entry
+        self.store = Store(hass, STORE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+        self.ledger: Ledger | None = None
+        self.printers: list = []
+        self.unsubs: list = []
+        self.known_colours: set = set()
+
+    async def start(self) -> None:
+        raw = await self.hass.async_add_executor_job((Path(__file__).parent / "frontend" / "bambu_colors.json").read_text)
+        self.ledger = Ledger(Colours(json.loads(raw)), await self.store.async_load())
+        opts = {**self.entry.data, **self.entry.options}
+        self.printers = resolve_printers(self.hass, opts.get(CONF_PRINTERS, []), opts.get(CONF_NAMES, {}))
+        self.known_colours = set(self.ledger.data["totals"])
+        watch = []
+        for p in self.printers:
+            watch += [p["status"], *p["trays"]]
+            self.scan(p, printing=False)               # baseline: register spools, no usage
+            st = self.hass.states.get(p["status"])
+            if st and st.state in PRINTING and p["name"] not in self.ledger.data["current"]:
+                self.ledger.job_start(p["name"], self.task(p), dt_util.now())
+        self.unsubs.append(async_track_state_change_event(self.hass, watch, self._changed))
+        self.unsubs.append(async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=5))
+        self.save()
+
+    def stop(self) -> None:
+        for u in self.unsubs:
+            u()
+        self.unsubs.clear()
+
+    # ------------------------------------------------------------------ helpers
+    def state(self, entity_id):
+        return self.hass.states.get(entity_id) if entity_id else None
+
+    def task(self, p) -> str:
+        st = self.state(p.get("task"))
+        return st.state if st and st.state not in ("unknown", "unavailable") else ""
+
+    def printing(self, p) -> bool:
+        st = self.state(p["status"])
+        return bool(st and st.state in PRINTING)
+
+    def scan(self, p, printing: bool) -> None:
+        now = dt_util.now()
+        present = []
+        for eid, slot in p["trays"].items():
+            st = self.state(eid)
+            if st is None:
+                continue
+            self.ledger.observe_tray(p["name"], slot, dict(st.attributes), now, printing)
+            u = st.attributes.get("tray_uuid")
+            present.append(u if u and u != "0" * 32 else "manual:%s:%s" % (p["name"], slot))
+        self.ledger.unload_missing(p["name"], present)
+
+    def save(self) -> None:
+        self.store.async_delay_save(lambda: self.ledger.data, 10)
+        new = set(self.ledger.data["totals"]) - self.known_colours
+        if new:
+            self.known_colours |= new
+            async_dispatcher_send(self.hass, SIGNAL_NEW_COLOUR, sorted(new))
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+
+    # ------------------------------------------------------------------ events
+    @callback
+    def _changed(self, event: Event) -> None:
+        eid = event.data["entity_id"]
+        new, old = event.data.get("new_state"), event.data.get("old_state")
+        if new is None:
+            return
+        now = dt_util.now()
+        for p in self.printers:
+            if eid == p["status"]:
+                was = old.state if old else ""
+                if new.state in PRINTING and was not in PRINTING:
+                    self.ledger.job_start(p["name"], self.task(p), now)
+                elif new.state in ENDED and p["name"] in self.ledger.data["current"]:
+                    self.scan(p, printing=True)        # catch the last drop before closing the job
+                    w = self.state(p.get("weight"))
+                    try:
+                        exact = float(w.state) if w else None
+                    except (TypeError, ValueError):
+                        exact = None
+                    act = self.state(p.get("active"))
+                    status = "failed" if new.state == "failed" else ("cancelled" if new.state == "idle" else "finish")
+                    self.ledger.job_end(p["name"], status, now, exact, dict(act.attributes) if act else None)
+                self.save()
+                return
+            if eid in p["trays"]:
+                self.ledger.observe_tray(p["name"], p["trays"][eid], dict(new.attributes), now, self.printing(p))
+                self.save()
+                return
+
+    @callback
+    def _midnight(self, _now) -> None:
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+
+
+ADD_STOCK = vol.Schema({vol.Required("material"): cv.string, vol.Required("colour"): cv.string,
+                        vol.Optional("rolls", default=1): vol.Coerce(int),
+                        vol.Optional("roll_g", default=1000): vol.Coerce(float),
+                        vol.Optional("hex"): cv.string})
+ADJUST = vol.Schema({vol.Required("spool_id"): cv.string, vol.Optional("remain_g"): vol.Coerce(float),
+                     vol.Optional("finished", default=False): cv.boolean})
+
+
+CARD_URL = "/bambu_fleet_static"
+
+
+async def async_setup(hass: HomeAssistant, config) -> bool:
+    """Serve the dashboard cards and load them on every dashboard, so there's no resource to add by hand."""
+    if getattr(hass, "http", None) is None:
+        return True
+    try:
+        from homeassistant.components.http import StaticPathConfig
+        from homeassistant.components.frontend import add_extra_js_url
+
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "frontend"), False)])
+        version = json.loads(await hass.async_add_executor_job((Path(__file__).parent / "manifest.json").read_text))["version"]
+        add_extra_js_url(hass, f"{CARD_URL}/bambu-fleet-card.js?v={version}")
+    except Exception:  # noqa: BLE001 - the cards are a convenience; the sensors work without them
+        _LOGGER.exception("Bambu Fleet: could not register the dashboard cards")
+    return True
+
+
+def _fleet(hass: HomeAssistant) -> Fleet:
+    fleets = list(hass.data.get(DOMAIN, {}).values())
+    if not fleets:
+        raise vol.Invalid("Bambu Fleet is not set up")
+    return fleets[0]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    fleet = Fleet(hass, entry)
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = fleet
+    await fleet.start()
+
+    async def add_stock(call: ServiceCall) -> None:
+        f = _fleet(hass)
+        f.ledger.add_stock(call.data["material"], call.data["colour"], call.data["rolls"], call.data["roll_g"],
+                           dt_util.now(), call.data.get("hex"))
+        f.save()
+
+    async def remove_stock(call: ServiceCall) -> None:
+        f = _fleet(hass)
+        f.ledger.add_stock(call.data["material"], call.data["colour"], -abs(call.data["rolls"]),
+                           call.data["roll_g"], dt_util.now())
+        f.save()
+
+    async def adjust_spool(call: ServiceCall) -> None:
+        f = _fleet(hass)
+        f.ledger.adjust_spool(call.data["spool_id"], call.data.get("remain_g"), call.data["finished"])
+        f.save()
+
+    hass.services.async_register(DOMAIN, "add_stock", add_stock, ADD_STOCK)
+    hass.services.async_register(DOMAIN, "remove_stock", remove_stock, ADD_STOCK)
+    hass.services.async_register(DOMAIN, "adjust_spool", adjust_spool, ADJUST)
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_reload))
+    return True
+
+
+async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    fleet = hass.data[DOMAIN].pop(entry.entry_id, None)
+    if fleet:
+        fleet.stop()
+        await fleet.store.async_save(fleet.ledger.data)
+    if not hass.data[DOMAIN]:
+        for s in ("add_stock", "remove_stock", "adjust_spool"):
+            hass.services.async_remove(DOMAIN, s)
+    return ok

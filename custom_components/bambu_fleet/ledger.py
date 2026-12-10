@@ -1,0 +1,342 @@
+"""Bambu Fleet ledger: spools, filament usage and stock. Pure Python, no Home Assistant imports, so it is
+tested on its own (tests/test_ledger.py).
+
+How usage is measured
+  * Every Bambu spool reports a unique serial (tray_uuid), its starting weight (tray_weight) and an
+    estimate of what is left (remain, whole percent). When remain falls while the printer is printing,
+    the drop times the spool weight is filament used, from that spool, in that colour, by that printer.
+  * When a print ends and the printer reports the exact weight the slicer planned (print_weight, only
+    when the printer has storage for the print file), the job's per-colour figures are scaled to that
+    exact total. With no percentage drop seen (third-party spools), the exact weight goes to the spool
+    that was feeding.
+
+How stock works
+  * Stock is unopened rolls per material and colour (add or remove them from the dashboard).
+  * The first time a spool serial is seen nearly full (95% or more), one unopened roll of that material
+    and colour is taken out of stock: it has been opened. From then on it is a part roll, tracked by
+    serial wherever it is loaded, until it runs out.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+from typing import Any, Iterable, Optional
+
+FULL_PCT = 95            # a spool first seen at or above this was a new roll
+MAX_STEP_PCT = 30        # a drop bigger than this in one reading is a spool swap or a reset, not usage
+EMPTY_UUID = "0" * 32
+KEEP_JOBS = 500
+KEEP_DAYS = 800
+DEFAULT_ROLL_G = 1000.0
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(text).lower()).strip("_") or "unknown"
+
+
+def norm_hex(c) -> str:
+    """'#000000ff' / '000000FF' / '#000000' -> '000000FF'."""
+    h = str(c).lstrip("#").upper()
+    return h + "FF" if len(h) == 6 else h
+
+
+class Colours:
+    """Bambu's own colour names, from Bambu Studio's colour list: (filament id, colours) -> name, code."""
+
+    def __init__(self, data: dict):
+        self.by_key: dict = {}
+        self.types: dict = {}
+        self.entries = data.get("colors") or []
+        for e in self.entries:
+            self.by_key[(e["id"], "/".join(norm_hex(c) for c in e["colors"]))] = e
+            self.types.setdefault(e["id"], e["type"])
+
+    def lookup(self, filament_id: str, colours: Iterable[str]) -> Optional[dict]:
+        return self.by_key.get((filament_id or "", "/".join(norm_hex(c) for c in colours)))
+
+    def materials(self) -> list:
+        """Every Bambu material in the list, as the AMS names it ("Bambu PLA Matte")."""
+        return sorted({"Bambu " + t for t in self.types.values()})
+
+    def colours_for(self, material: str) -> list:
+        t = material.replace("Bambu ", "", 1)
+        return [e for e in self.entries if e["type"] == t]
+
+
+def read_tray(attrs: dict) -> Optional[dict]:
+    """A tray sensor's attributes -> {uuid, name, type, filament_id, colours, weight_g, remain, active}.
+    None for an empty slot or one the AMS cannot read."""
+    if not attrs or attrs.get("empty") or attrs.get("name") in (None, "", "?"):
+        return None
+    cols = attrs.get("cols") or ([attrs["color"]] if attrs.get("color") else [])
+    try:
+        weight = float(attrs.get("tray_weight") or 0) or DEFAULT_ROLL_G
+    except (TypeError, ValueError):
+        weight = DEFAULT_ROLL_G
+    try:
+        remain = int(attrs.get("remain"))
+    except (TypeError, ValueError):
+        remain = -1
+    uuid = str(attrs.get("tray_uuid") or "")
+    return {"uuid": uuid if uuid and uuid != EMPTY_UUID else "", "name": attrs.get("name"),
+            "type": attrs.get("type"), "filament_id": attrs.get("filament_id") or "",
+            "colours": [norm_hex(c) for c in cols], "weight_g": weight,
+            "remain": remain if attrs.get("remain_enabled", True) is not False else -1,
+            "active": bool(attrs.get("active"))}
+
+
+class Ledger:
+    """All Bambu Fleet state, as one JSON-able dict (self.data), saved by the integration."""
+
+    def __init__(self, colours: Colours, data: Optional[dict] = None):
+        self.colours = colours
+        self.data = data or {}
+        for k, v in (("spools", {}), ("stock", {}), ("jobs", []), ("totals", {}), ("daily", {}),
+                     ("current", {}), ("colour_info", {}), ("events", []), ("printer_totals", {})):
+            self.data.setdefault(k, v)
+
+    # ------------------------------------------------------------------ colours
+    def colour_of(self, tray: dict) -> dict:
+        """The colour bucket a spool's usage counts towards: material + Bambu colour name (or hex)."""
+        hit = self.colours.lookup(tray.get("filament_id"), tray.get("colours") or [])
+        name = hit["name"] if hit else ("#" + (tray.get("colours") or ["?"])[0].lstrip("#")[:6])
+        material = tray.get("name") or "Unknown"
+        key = slug(material + " " + name)
+        info = {"key": key, "material": material, "colour": name, "code": hit["code"] if hit else "",
+                "hex": "#" + ((tray.get("colours") or ["#808080FF"])[0].lstrip("#")[:6])}
+        self.data["colour_info"].setdefault(key, info)
+        return info
+
+    # ------------------------------------------------------------------ usage
+    def _add_usage(self, key: str, grams: float, printer: str, when: dt.datetime) -> None:
+        if grams <= 0:
+            return
+        self.data["totals"][key] = round(self.data["totals"].get(key, 0.0) + grams, 2)
+        day = when.date().isoformat()
+        d = self.data["daily"].setdefault(day, {})
+        d[key] = round(d.get(key, 0.0) + grams, 2)
+        pk = "printer:" + printer
+        d[pk] = round(d.get(pk, 0.0) + grams, 2)
+        pt = self.data["printer_totals"]
+        pt[printer] = round(pt.get(printer, 0.0) + grams, 2)
+        for old in sorted(self.data["daily"])[:-KEEP_DAYS]:
+            del self.data["daily"][old]
+        job = self.data["current"].get(printer)
+        if job is not None:
+            job["by_colour"][key] = round(job["by_colour"].get(key, 0.0) + grams, 2)
+
+    def observe_tray(self, printer: str, slot: str, attrs: dict, when: dt.datetime, printing: bool) -> float:
+        """A tray reading. Registers the spool, opens a roll from stock when a new one is loaded, and books
+        any drop in remain% while printing as usage. Returns grams booked."""
+        tray = read_tray(attrs)
+        if tray is None:
+            return 0.0
+        info = self.colour_of(tray)
+        sid = tray["uuid"] or "manual:%s:%s" % (printer, slot)
+        sp = self.data["spools"].get(sid)
+        if sp is None:
+            sp = {"id": sid, "rfid": bool(tray["uuid"]), "colour": info["key"], "material": info["material"],
+                  "colour_name": info["colour"], "hex": info["hex"], "weight_g": tray["weight_g"],
+                  "remain_pct": tray["remain"], "used_g": 0.0, "first_seen": when.isoformat(),
+                  "opened_from_stock": False}
+            self.data["spools"][sid] = sp
+            if tray["uuid"] and tray["remain"] >= FULL_PCT:
+                sp["opened_from_stock"] = self._open_roll(info["key"], when)
+        booked = 0.0
+        prev = sp.get("remain_pct", -1)
+        now_pct = tray["remain"]
+        if printing and prev >= 0 and now_pct >= 0 and 0 < prev - now_pct <= MAX_STEP_PCT:
+            booked = round((prev - now_pct) * tray["weight_g"] / 100.0, 2)
+            sp["used_g"] = round(sp.get("used_g", 0.0) + booked, 2)
+            self._add_usage(info["key"], booked, printer, when)
+            job = self.data["current"].get(printer)
+            if job is not None:
+                job["spools"][sid] = round(job["spools"].get(sid, 0.0) + booked, 2)
+        sp.update(remain_pct=now_pct, weight_g=tray["weight_g"], last_seen=when.isoformat(),
+                  location="%s %s" % (printer, slot), loaded=True)
+        if tray["active"]:
+            sp["last_active"] = when.isoformat()
+        return booked
+
+    def unload_missing(self, printer: str, present: Iterable[str]) -> None:
+        """Spools that were in this printer but are not any more are on the shelf."""
+        keep = set(present)
+        for sid, sp in self.data["spools"].items():
+            if sp.get("loaded") and str(sp.get("location", "")).startswith(printer + " ") and sid not in keep:
+                sp["loaded"] = False
+                sp["location"] = "Shelf"
+
+    # ------------------------------------------------------------------ jobs
+    def job_start(self, printer: str, task: str, when: dt.datetime) -> dict:
+        job = {"printer": printer, "task": task or "", "start": when.isoformat(), "by_colour": {}, "spools": {}}
+        self.data["current"][printer] = job
+        return job
+
+    def job_end(self, printer: str, status: str, when: dt.datetime, exact_g: Optional[float] = None,
+                feeding: Optional[dict] = None) -> Optional[dict]:
+        """Closes the printer's job. With an exact weight, scales the job's per-colour grams to it (or books
+        it to the feeding spool when no drop was seen). Returns the finished job."""
+        job = self.data["current"].pop(printer, None)
+        if job is None:
+            return None
+        est = sum(job["by_colour"].values())
+        exact = float(exact_g) if exact_g and float(exact_g) > 0 else None
+        if exact is not None and status != "failed":
+            if est > 0:
+                f = exact / est
+                for key, g in list(job["by_colour"].items()):
+                    adj = round(g * f - g, 2)
+                    if adj:
+                        self._add_correction(key, adj, printer, when)
+                    job["by_colour"][key] = round(g * f, 2)
+            elif feeding is not None:
+                tray = read_tray(feeding)
+                if tray is not None:
+                    info = self.colour_of(tray)
+                    self.data["current"][printer] = job          # so _add_usage books it to this job
+                    self._add_usage(info["key"], exact, printer, when)
+                    self.data["current"].pop(printer, None)
+                    sid = tray["uuid"] or None
+                    if sid and sid in self.data["spools"]:
+                        sp = self.data["spools"][sid]
+                        sp["used_g"] = round(sp.get("used_g", 0.0) + exact, 2)
+            job["exact"] = True
+        job.update(end=when.isoformat(), status=status, grams=round(sum(job["by_colour"].values()), 2))
+        try:
+            job["minutes"] = round((when - dt.datetime.fromisoformat(job["start"])).total_seconds() / 60)
+        except (TypeError, ValueError):
+            job["minutes"] = None
+        self.data["jobs"].append(job)
+        del self.data["jobs"][:-KEEP_JOBS]
+        return job
+
+    def _add_correction(self, key: str, grams: float, printer: str, when: dt.datetime) -> None:
+        """Signed adjustment (exact weight vs the % estimate); totals never go below zero."""
+        self.data["totals"][key] = round(max(0.0, self.data["totals"].get(key, 0.0) + grams), 2)
+        day = when.date().isoformat()
+        d = self.data["daily"].setdefault(day, {})
+        d[key] = round(max(0.0, d.get(key, 0.0) + grams), 2)
+        pk = "printer:" + printer
+        d[pk] = round(max(0.0, d.get(pk, 0.0) + grams), 2)
+        pt = self.data["printer_totals"]
+        pt[printer] = round(max(0.0, pt.get(printer, 0.0) + grams), 2)
+
+    # ------------------------------------------------------------------ stock
+    def _open_roll(self, key: str, when: dt.datetime) -> bool:
+        st = self.data["stock"].get(key)
+        if st and st.get("count", 0) > 0:
+            st["count"] -= 1
+            self._event("opened", key, 1, when)
+            return True
+        return False
+
+    def add_stock(self, material: str, colour_name: str, count: int, roll_g: float, when: dt.datetime,
+                  hex_colour: Optional[str] = None) -> dict:
+        key = slug(material + " " + colour_name)
+        info = self.data["colour_info"].get(key)
+        if info is None:
+            hit = next((e for e in self.colours.colours_for(material) if e["name"].lower() == colour_name.lower()), None)
+            info = {"key": key, "material": material, "colour": hit["name"] if hit else colour_name,
+                    "code": hit["code"] if hit else "",
+                    "hex": "#" + (hit["colors"][0].lstrip("#")[:6] if hit else (hex_colour or "#808080").lstrip("#")[:6])}
+            self.data["colour_info"][key] = info
+        st = self.data["stock"].setdefault(key, {"key": key, "count": 0, "roll_g": roll_g})
+        st["count"] = max(0, int(st.get("count", 0)) + int(count))
+        st["roll_g"] = roll_g or st.get("roll_g") or DEFAULT_ROLL_G
+        self._event("added" if count >= 0 else "removed", key, abs(int(count)), when)
+        return st
+
+    def adjust_spool(self, spool_id: str, remain_g: Optional[float] = None, finished: bool = False) -> Optional[dict]:
+        sp = self.data["spools"].get(spool_id)
+        if sp is None:
+            return None
+        if finished:
+            sp["remain_pct"] = 0
+            sp["finished"] = True
+        elif remain_g is not None:
+            sp["remain_pct"] = max(0, min(100, round(100.0 * float(remain_g) / (sp.get("weight_g") or DEFAULT_ROLL_G))))
+        return sp
+
+    def _event(self, kind: str, key: str, n: int, when: dt.datetime) -> None:
+        self.data["events"].append({"t": when.isoformat(), "kind": kind, "colour": key, "n": n})
+        del self.data["events"][:-200]
+
+    # ------------------------------------------------------------------ views
+    def window_usage(self, today: dt.date, days: int) -> dict:
+        out: dict = {}
+        for d, row in self.data["daily"].items():
+            try:
+                age = (today - dt.date.fromisoformat(d)).days
+            except ValueError:
+                continue
+            if 0 <= age < days:
+                for k, g in row.items():
+                    out[k] = round(out.get(k, 0.0) + g, 2)
+        return out
+
+    def summary(self, today: dt.date) -> list:
+        """One row per colour: unopened rolls, part rolls, grams left on part rolls, grams in stock, and
+        grams used today, this week (7 days), this month (30) and this year (365). Most used first."""
+        wins = {n: self.window_usage(today, d) for n, d in (("day", 1), ("week", 7), ("month", 30), ("year", 365))}
+        keys = set(self.data["stock"]) | set(self.data["totals"]) | {sp["colour"] for sp in self.data["spools"].values()}
+        rows = []
+        for k in keys:
+            info = self.data["colour_info"].get(k) or {"key": k, "material": "", "colour": k, "hex": "#808080", "code": ""}
+            st = self.data["stock"].get(k) or {}
+            parts = [sp for sp in self.data["spools"].values()
+                     if sp["colour"] == k and not sp.get("finished") and sp.get("remain_pct", -1) != 0]
+            part_g = sum(sp["weight_g"] * sp["remain_pct"] / 100.0 for sp in parts if sp.get("remain_pct", -1) > 0)
+            roll_g = float(st.get("roll_g") or DEFAULT_ROLL_G)
+            full = int(st.get("count", 0))
+            rows.append(dict(info, full_rolls=full, part_rolls=len(parts), part_g=round(part_g),
+                             unknown_part=sum(1 for sp in parts if sp.get("remain_pct", -1) < 0),
+                             stock_g=round(full * roll_g + part_g), roll_g=roll_g,
+                             used_total_g=round(self.data["totals"].get(k, 0.0), 1),
+                             **{"used_%s_g" % n: round(w.get(k, 0.0), 1) for n, w in wins.items()}))
+        return sorted(rows, key=lambda r: (-r["used_month_g"], -r["used_total_g"], r["material"], r["colour"]))
+
+    def daily_series(self, today: dt.date, days: int = 90, top: int = 8) -> dict:
+        """Per-colour grams per day for the last `days` days, the `top` most used colours (rest as Other)."""
+        dates = [(today - dt.timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+        tot: dict = {}
+        for d in dates:
+            for k, g in (self.data["daily"].get(d) or {}).items():
+                if not k.startswith("printer:"):
+                    tot[k] = tot.get(k, 0.0) + g
+        best = [k for k, _ in sorted(tot.items(), key=lambda kv: -kv[1])[:top]]
+        series = []
+        for k in best:
+            info = self.data["colour_info"].get(k) or {}
+            series.append({"key": k, "name": "%s %s" % (info.get("material", "").replace("Bambu ", ""), info.get("colour", k)),
+                           "hex": info.get("hex", "#808080"),
+                           "g": [round((self.data["daily"].get(d) or {}).get(k, 0.0), 1) for d in dates]})
+        other = [round(sum(g for k, g in (self.data["daily"].get(d) or {}).items()
+                           if not k.startswith("printer:") and k not in best), 1) for d in dates]
+        if any(other):
+            series.append({"key": "other", "name": "Other", "hex": "#607d8b", "g": other})
+        printers = sorted({k[8:] for d in dates for k in (self.data["daily"].get(d) or {}) if k.startswith("printer:")})
+        return {"dates": dates, "colours": series,
+                "printers": [{"name": p, "g": [round((self.data["daily"].get(d) or {}).get("printer:" + p, 0.0), 1) for d in dates]}
+                             for p in printers]}
+
+    def monthly_series(self, today: dt.date, months: int = 24) -> dict:
+        """Grams per colour per calendar month for the last `months` months (for monthly and yearly views)."""
+        keys = []
+        y, m = today.year, today.month
+        for _ in range(months):
+            keys.append("%04d-%02d" % (y, m))
+            m -= 1
+            if m == 0:
+                y, m = y - 1, 12
+        keys.reverse()
+        agg: dict = {}
+        for d, row in self.data["daily"].items():
+            mk = d[:7]
+            if mk in keys:
+                for k, g in row.items():
+                    agg.setdefault(mk, {})
+                    agg[mk][k] = agg[mk].get(k, 0.0) + g
+        cols = sorted({k for r in agg.values() for k in r if not k.startswith("printer:")},
+                      key=lambda k: -sum(r.get(k, 0.0) for r in agg.values()))
+        return {"months": keys,
+                "colours": [{"key": k, "g": [round((agg.get(mk) or {}).get(k, 0.0), 1) for mk in keys]} for k in cols]}

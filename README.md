@@ -1,0 +1,61 @@
+# Bambu Fleet
+
+Filament tracking, stock and live dashboards for every Bambu Lab printer in Home Assistant.
+
+Bambu Fleet sits on top of the [Bambu Lab integration (ha-bambulab)](https://github.com/greghesp/ha-bambulab). It never talks to a printer itself: it watches the printer and AMS entities that integration already gives you and turns them into:
+
+* **Usage per colour**: grams used per Bambu colour (Charcoal, Jade White, …) per day, week, month and year, with trends, per printer and per print.
+* **Stock**: unopened rolls per colour, part rolls, and grams left on each part roll. When a brand new spool goes into an AMS, one roll comes out of stock automatically.
+* **A print log**: every print with its colours, grams and time.
+* **Dashboard cards** that load automatically: a live animated printer (hotend and bed glow while heating, fans and the feeding spool spin, the part grows), a stock card and a usage card. Every number opens Home Assistant's own history.
+
+## How usage is measured
+
+Bambu spools report a serial number, their weight and an estimate of what's left. When that estimate drops while a printer is printing, the drop is filament used, in that colour, by that printer. When a print finishes and the printer has the print file on its storage (SD card or USB stick), it also reports the exact sliced weight, and Bambu Fleet corrects the print's total to it. Prints marked `~` in the log were estimated from the spool percentage only.
+
+Tip: put storage in each printer. Without it, usage comes from the AMS percentage alone, which moves in whole percent (10 g on a 1 kg roll).
+
+## Install
+
+1. Install and set up **Bambu Lab (ha-bambulab)** first.
+2. HACS → ⋮ → Custom repositories → add this repo as an **Integration**, then download *Bambu Fleet*. Or copy `custom_components/bambu_fleet` into your `config/custom_components` folder.
+3. Restart Home Assistant.
+4. Settings → Devices & services → Add integration → **Bambu Fleet**, and tick your printers.
+
+## Cards
+
+```yaml
+type: custom:bambu-fleet-printer
+printer: p1s_01p00a000000000   # the start of your printer's entity ids
+name: P1S
+```
+
+```yaml
+type: custom:bambu-fleet-stock
+```
+
+```yaml
+type: custom:bambu-fleet-usage
+```
+
+## Services
+
+* `bambu_fleet.add_stock`: material, colour, rolls, roll_g
+* `bambu_fleet.remove_stock`: same fields
+* `bambu_fleet.adjust_spool`: spool_id plus remain_g, or finished: true
+
+## Entities
+
+* `sensor.bambu_fleet_filament_in_stock`: grams in stock; its attributes feed the cards
+* `sensor.bambu_fleet_used_today`, `_week`, `_month`, `_year`
+* `sensor.bambu_fleet_used_<material_colour>`: running total per colour (works with Statistics graphs)
+* one *filament used* sensor per printer
+
+## Development
+
+```
+pip install pytest-homeassistant-custom-component
+pytest
+```
+
+MIT licence. Not affiliated with Bambu Lab.
