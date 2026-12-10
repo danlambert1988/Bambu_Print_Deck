@@ -1,0 +1,31 @@
+name: Release
+
+# Creates a GitHub release whenever the version in manifest.json changes,
+# so HACS shows "0.6.1 → 0.6.2" with release notes instead of commit codes.
+on:
+  push:
+    branches: [main]
+    paths: [custom_components/bambu_print_deck/manifest.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create release if this version has none
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(jq -r .version custom_components/bambu_print_deck/manifest.json)
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already released"; exit 0
+          fi
+          NOTES=$(git log -1 --format=%B -- custom_components/bambu_print_deck/manifest.json)
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES"
